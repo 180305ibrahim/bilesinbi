@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="ky">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1E1E9C">
+<title>Билесиңби? — мугалим</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,700;0,900;1,700;1,900&family=Inter:wght@400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="/style.css">
+<script src="/live.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="/" title="Башкы бет — бардык куралдар"><span class="mark">Б?</span><span>Билесиң<em>би?</em></span></a>
+  <span class="muted">викторина</span>
+</header>
+<main id="app"></main>
+<input type="file" id="file" accept=".json,application/json" hidden>
+<script src="/qr.js"></script>
+<script src="/music.js"></script>
+<script>
+const $app = document.getElementById('app');
+const $file = document.getElementById('file');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const L = 'АБВГД';
+const MIN_OPT = 2, MAX_OPT = 5, MAX_ACCEPT = 5;
+const KEY = 'peremena.quizzes';
+const uid = () => Math.random().toString(36).slice(2, 10);
+const clone = o => JSON.parse(JSON.stringify(o));
+const TYPES = {
+  quiz: { name: 'Тест', icon: 'АБВ', desc: '2–5 вариант, бирөө туура' },
+  tf:   { name: 'Туура же туура эмес', icon: '✓✗', desc: 'Окуучу эки жооптун бирин тандайт' },
+  text: { name: 'Текст жооп', icon: 'Аа', desc: 'Окуучу жообун өзү жазат' },
+  poll: { name: 'Сурамжылоо', icon: '📊', desc: 'Туура жооп жок, упай берилбейт — пикир сурайт' },
+};
+const blankQ = (type = 'quiz') =>
+  type === 'tf' ? { type, text: '', options: ['Туура', 'Туура эмес'], correct: 0, time: 15 }
+  : type === 'text' ? { type, text: '', options: [], accept: [''], correct: -1, time: 30 }
+  : type === 'poll' ? { type, text: '', options: ['', '', '', ''], correct: -1, time: 20 }
+  : { type: 'quiz', text: '', options: ['', '', '', ''], correct: 0, time: 20 };
+// эски форматтагы суроолорго түр кошуу
+function fixQ(x) {
+  const q = { type: TYPES[x.type] ? x.type : 'quiz', text: String(x.text || ''), time: Number(x.time) || 20, correct: Number(x.correct) || 0, explain: String(x.explain || '') };
+  const opts = (Array.isArray(x.options) ? x.options : []).map(o => String(o ?? ''));
+  if (q.type === 'quiz' && opts.filter(o => o.trim()).join('|') === 'Туура|Туура эмес') q.type = 'tf';
+  if (q.type === 'tf') { q.options = ['Туура', 'Туура эмес']; q.correct = q.correct === 1 ? 1 : 0; }
+  else if (q.type === 'text') { q.options = []; q.correct = -1; q.accept = (Array.isArray(x.accept) ? x.accept : []).map(String).slice(0, MAX_ACCEPT); if (!q.accept.length) q.accept = ['']; }
+  else { q.options = opts.slice(0, MAX_OPT); while (q.options.length < MIN_OPT) q.options.push(''); if (q.type === 'poll') q.correct = -1; }
+  return q;
+}
+
+const SAMPLE = {
+  id: 'sample', title: 'Жалпы билим: көнүгүү', questions: [
+    { type: 'poll', text: 'Бүгүн маанайың кандай?', options: ['Абдан жакшы 😀', 'Жакшы 🙂', 'Орточо 😐', 'Уктагым келет 😴'], correct: -1, time: 15 },
+    { text: '7 × 8 канча болот?', options: ['54', '56', '64', '48'], correct: 1, time: 20, explain: '7 × 8 = 56. Эстеп калуу оңой: 5, 6, 7, 8 → 56 = 7 × 8.' },
+    { text: 'Кыргызстандын борбор шаары кайсы?', options: ['Ош', 'Бишкек', 'Каракол', 'Нарын'], correct: 1, time: 15 },
+    { text: 'Күнгө эң жакын планета кайсы?', options: ['Венера', 'Меркурий', 'Марс', 'Жер'], correct: 1, time: 20 },
+    { text: 'H₂O — бул эмненин формуласы?', options: ['туз', 'суу', 'кычкылтек', 'суутек'], correct: 1, time: 15 },
+    { text: 'Кыргызстандагы эң бийик чоку кайсы?', options: ['Ленин чокусу', 'Жеңиш чокусу', 'Хан-Теңири', 'Эверест'], correct: 1, time: 20, explain: 'Жеңиш чокусу — 7439 м, Теңир-Тоодогу эң бийик чоку. Эверест Непалда жайгашкан.' },
+    { type: 'tf', text: 'Жер Күндү болжол менен бир жылда толук айланып чыгат.', options: ['Туура', 'Туура эмес'], correct: 0, time: 10 },
+    { type: 'text', text: 'Манас эпосундагы Манастын аялынын аты ким?', options: [], accept: ['Каныкей'], correct: -1, time: 30 },
+  ],
+};
+
+let quizzes;
+try { quizzes = JSON.parse(localStorage.getItem(KEY)); } catch {}
+if (!Array.isArray(quizzes)) quizzes = [clone(SAMPLE)];
+// эски орусча мисалды кыргызчасына алмаштыруу
+quizzes = quizzes.map(q => q.id === 'sample' && q.title === 'Разминка: общие знания' ? clone(SAMPLE) : q)
+  .map(q => ({ ...q, questions: q.questions.map(fixQ) }));
+save();
+function save() { localStorage.setItem(KEY, JSON.stringify(quizzes)); }
+
+let view = 'list', draft = null, dirty = false, addMenu = false;
+let session = null, es = null, state = null, localEnd = 0, lastKey = '', lastCount = 0;
+
+// ---------------- музыка ----------------
+function soundFor(s) {
+  if (s.phase === 'lobby') Music.play('lobby');
+  else if (s.phase === 'question') { Music.play('question'); Music.sfx('start'); }
+  else if (s.phase === 'reveal') { Music.play(null); Music.sfx('reveal'); }
+  else if (s.phase === 'board') Music.play('board');
+  else if (s.phase === 'final') { Music.play(null); Music.sfx('final'); }
+}
+const musicBtn = () => `<button class="ghost small music-btn ${Music.on ? '' : 'off'}" data-act="music" title="Музыканы күйгүзүү / өчүрүү">${Music.on ? '♪ Музыка' : '♪ Үнсүз'}</button>`;
+
+function toast(msg) {
+  document.querySelectorAll('.toast').forEach(t => t.remove());
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
+  document.body.append(t); setTimeout(() => t.remove(), 3500);
+}
+function download(name, text, type) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+const fileName = s => (s || 'викторина').replace(/[\\/:*?"<>|]+/g, '').trim().slice(0, 60) || 'викторина';
+
+// ---------------- тизме ----------------
+function renderList() {
+  view = 'list';
+  $app.innerHTML = `
+    <div class="toolbar"><h1>Менин викториналарым</h1><div class="grow"></div>
+      <button class="ghost" data-act="import">JSON импорттоо</button>
+      <button class="primary" data-act="new">+ Жаңы викторина</button></div>
+    ${quizzes.length ? `<div class="grid">${quizzes.map(q => `
+      <div class="qz"><h3>${esc(q.title || 'Аталышсыз')}</h3>
+        <div class="muted">${q.questions.length} суроо</div>
+        <div class="row">
+          <button class="primary" data-act="play" data-id="${q.id}">▶ Баштоо</button>
+          <button class="ghost" data-act="edit" data-id="${q.id}">Өзгөртүү</button>
+          <button class="ghost" data-act="copy" data-id="${q.id}" title="Көчүрмө">⧉</button>
+          <button class="ghost danger" data-act="del" data-id="${q.id}" title="Өчүрүү">✕</button>
+        </div></div>`).join('')}</div>`
+      : `<div class="empty"><p>Азырынча викторина жок.</p><button class="primary" data-act="new">Биринчисин түзүү</button></div>`}
+    <p class="muted small" style="margin-top:2rem">Викториналар ушул браузерде сакталат. Файлга сактап алуу же кесиптешке берүү үчүн «Экспорт» баскычын колдонуңуз.</p>`;
+}
+
+// ---------------- редактор ----------------
+function renderEditor() {
+  view = 'edit';
+  const keep = scrollY;
+  $app.innerHTML = `
+    <div class="toolbar"><button class="ghost" data-act="back">← Менин викториналарым</button><div class="grow"></div>
+      <button class="ghost" data-act="export">Экспорт</button>
+      <button class="ghost" data-act="save">Сактоо</button>
+      <button class="primary" data-act="saveplay">Сактап, баштоо ▶</button></div>
+    <input class="title-input" data-f="title" value="${esc(draft.title)}" placeholder="Викторинанын аталышы" maxlength="120">
+    ${draft.questions.map(qcard).join('')}
+    ${addMenu ? `<div class="addmenu"><div class="addmenu-head"><b>Кандай суроо кошобуз?</b><button class="icon" data-act="addcancel" title="Жабуу">✕</button></div>
+      <div class="addmenu-grid">${Object.entries(TYPES).map(([k, t]) => `<button class="qtype" data-act="addtype" data-type="${k}">
+        <span class="qtype-ic">${t.icon}</span><b>${t.name}</b><span class="muted small">${t.desc}</span></button>`).join('')}</div></div>`
+      : `<button class="add" data-act="addq">+ Суроо кошуу</button>`}`;
+  scrollTo(0, keep);
+}
+function qbody(q, i) {
+  if (q.type === 'tf') return `<div class="opts tf">${['Туура', 'Туура эмес'].map((o, j) => `
+    <label class="opt t${j}"><input type="radio" name="c${i}" data-f="correct" data-o="${j}" ${q.correct === j ? 'checked' : ''}>
+      <span class="letter">${j ? '✗' : '✓'}</span><span class="opt-fixed">${o}</span></label>`).join('')}</div>
+    <div class="hint">Туура жоопту тегерек менен белгилеңиз.</div>`;
+  if (q.type === 'text') return `<div class="accepts">${q.accept.map((a, j) => `
+    <div class="accept"><span class="ok">✓</span>
+      <input type="text" data-f="accept" data-o="${j}" value="${esc(a)}" maxlength="80" placeholder="${j ? 'Дагы бир туура жазылышы' : 'Туура жооп'}">
+      ${q.accept.length > 1 ? `<button class="icon danger" data-act="delacc" data-o="${j}" title="Өчүрүү">✕</button>` : ''}</div>`).join('')}</div>
+    ${q.accept.length < MAX_ACCEPT ? '<button class="link-btn" data-act="addacc">+ Башка жазылышын кошуу</button>' : ''}
+    <div class="hint">Окуучунун жообу ушулардын бирине дал келсе — туура. Чоң-кичине тамга жана тыныш белгилери эсепке алынбайт.</div>`;
+  const n = q.options.length, poll = q.type === 'poll';
+  return `<div class="opts">${q.options.map((o, j) => `
+    <label class="opt t${j}">
+      ${poll ? '' : `<input type="radio" name="c${i}" data-f="correct" data-o="${j}" ${q.correct === j ? 'checked' : ''} title="Туура жооп">`}
+      <span class="letter">${L[j]}</span>
+      <input type="text" data-f="opt" data-o="${j}" value="${esc(o)}" maxlength="120" placeholder="${L[j]} варианты">
+      ${n > MIN_OPT ? `<button class="icon danger" data-act="delopt" data-o="${j}" title="Вариантты өчүрүү">✕</button>` : ''}
+    </label>`).join('')}</div>
+    ${n < MAX_OPT ? `<button class="link-btn" data-act="addopt">+ Вариант кошуу (${n} / ${MAX_OPT})</button>` : ''}
+    <div class="hint">${poll ? 'Туура жооп жок — экранда ар бир вариантты канча окуучу тандаганы көрсөтүлөт.' : 'Туура жоопту тегерек менен белгилеңиз.'} ${MIN_OPT}ден ${MAX_OPT}ке чейин вариант.</div>`;
+}
+function qcard(q, i) {
+  const times = [...new Set([10, 15, 20, 30, 45, 60, 90, 120, q.time])].sort((a, b) => a - b);
+  return `<div class="qcard" data-q="${i}">
+    <div class="qhead"><b>${i + 1}-суроо</b>
+      <select class="qtype-sel" data-f="type" title="Суроонун түрү">${Object.entries(TYPES).map(([k, t]) => `<option value="${k}" ${q.type === k ? 'selected' : ''}>${t.name}</option>`).join('')}</select>
+      <div class="grow"></div>
+      <label class="small">Убакыт <select data-f="time">${times.map(t => `<option value="${t}" ${q.time === t ? 'selected' : ''}>${t} сек</option>`).join('')}</select></label>
+      <button class="icon" data-act="up" title="Жогору">↑</button><button class="icon" data-act="down" title="Төмөн">↓</button>
+      <button class="icon" data-act="dup" title="Суроону көчүрүү">⧉</button><button class="icon danger" data-act="delq" title="Суроону өчүрүү">✕</button></div>
+    <textarea data-f="text" rows="2" maxlength="300" placeholder="${q.type === 'tf' ? 'Ырастоо, мисалы: Жер — тегерек' : 'Суроонун тексти'}">${esc(q.text)}</textarea>
+    ${qbody(q, i)}
+    <label class="explain-field"><span>💡 Түшүндүрмө <span class="muted">(милдеттүү эмес)</span></span>
+      <textarea data-f="explain" rows="2" maxlength="400" placeholder="${q.type === 'poll' ? 'Жооптордон кийин экранда чыга турган кошумча маалымат' : 'Эмне үчүн бул жооп туура? Жооп ачылгандан кийин экранда жана телефондо көрүнөт'}">${esc(q.explain || '')}</textarea></label></div>`;
+}
+function onEdit(e) {
+  if (view !== 'edit') return;
+  const t = e.target, f = t.dataset.f;
+  if (!f) return;
+  if (f === 'title') { draft.title = t.value; dirty = true; return; }
+  const card = t.closest('[data-q]'); if (!card) return;
+  const q = draft.questions[+card.dataset.q];
+  if (f === 'text') q.text = t.value;
+  else if (f === 'opt') q.options[+t.dataset.o] = t.value;
+  else if (f === 'correct') q.correct = +t.dataset.o;
+  else if (f === 'time') q.time = +t.value;
+  else if (f === 'accept') q.accept[+t.dataset.o] = t.value;
+  else if (f === 'explain') q.explain = t.value;
+  else if (f === 'type') {
+    if (e.type !== 'change' || q.type === t.value) return;
+    const nq = blankQ(t.value);
+    nq.text = q.text; nq.time = q.time; nq.explain = q.explain || '';
+    if (t.value === 'quiz' && q.type === 'tf') { nq.options = [...q.options]; nq.correct = q.correct; }
+    if ((t.value === 'quiz' || t.value === 'poll') && (q.type === 'quiz' || q.type === 'poll')) { nq.options = [...q.options]; nq.correct = t.value === 'poll' ? -1 : Math.max(0, q.correct); }
+    draft.questions[+card.dataset.q] = nq; dirty = true; renderEditor(); return;
+  }
+  dirty = true;
+}
+$app.addEventListener('input', onEdit);
+$app.addEventListener('change', onEdit);
+
+function problems(q) {
+  for (const [i, x] of q.questions.entries()) {
+    const n = i + 1;
+    if (!x.text.trim()) return `${n}-суроо: текстти жазыңыз`;
+    if (x.type === 'text') { if (!x.accept.some(a => a.trim())) return `${n}-суроо: туура жоопту жазыңыз`; continue; }
+    if (x.type === 'tf') continue;
+    if (x.options.filter(o => o.trim()).length < MIN_OPT) return `${n}-суроо: кеминде ${MIN_OPT} вариант керек`;
+    if (x.type === 'poll') continue;
+    if (!(x.options[x.correct] || '').trim()) return `${n}-суроо: туура деп белгиленген вариант бош`;
+  }
+  if (!q.questions.length) return 'Жок дегенде бир суроо кошуңуз';
+  return null;
+}
+function saveDraft() {
+  draft.title = draft.title.trim() || 'Аталышсыз';
+  const i = quizzes.findIndex(q => q.id === draft.id);
+  if (i >= 0) quizzes[i] = clone(draft); else quizzes.unshift(clone(draft));
+  save(); dirty = false;
+}
+
+// ---------------- оюн ----------------
+async function api(path, body) {
+  const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || 'Сервер катасы');
+  return d;
+}
+async function launch(quiz) {
+  const p = problems(quiz);
+  if (p) { toast(p); return; }
+  try {
+    const d = await api('/api/games', { quiz });
+    session = { pin: d.pin, hostKey: d.hostKey };
+    sessionStorage.setItem('peremena.host', JSON.stringify(session));
+    connect();
+  } catch (e) { toast(e.message); }
+}
+// бет жабылып же кайра жүктөлүп жатканда байланыштын үзүлүшү ката эмес
+let unloading = false;
+addEventListener('beforeunload', () => { unloading = true; setTimeout(() => { unloading = false; }, 2000); });
+function connect() {
+  view = 'game';
+  $app.innerHTML = '<p class="center muted">Туташууда…</p>';
+  es = new LiveSource(`/api/events?pin=${session.pin}&host=${encodeURIComponent(session.hostKey)}`);
+  es.onmessage = e => { state = JSON.parse(e.data); localEnd = Date.now() + (state.remaining || 0); renderGame(); };
+  es.onerror = () => {
+    if (es.readyState === EventSource.CLOSED && !unloading) {
+      leaveGame();
+      $app.innerHTML = `<div class="empty"><p>Оюн табылган жок — сервер кайра күйгүзүлгөн болушу мүмкүн.</p><button class="primary" data-act="home">Викториналарга</button></div>`;
+    }
+  };
+}
+function leaveGame() {
+  $qrBig.hidden = true;
+  Music.play(null); lastKey = '';
+  if (es) es.close();
+  es = null; session = null; state = null;
+  sessionStorage.removeItem('peremena.host');
+}
+async function act(action, extra) {
+  try { await api('/api/host', { pin: session.pin, hostKey: session.hostKey, action, ...extra }); }
+  catch (e) { toast(e.message); }
+}
+
+const mark = (q, i) => q.type === 'tf' ? (i ? '✗' : '✓') : L[i];
+const tile = (q, o, i, cls = '', extra = '') =>
+  `<div class="tile t${i} ${cls}"><span class="letter">${mark(q, i)}</span><span class="otext">${esc(o)}</span>${extra}</div>`;
+
+// окуучу сканерлей турган шилтеме
+function joinAddr(s) {
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  return local && s.lan.length ? `${s.lan[0]}:${s.port}` : location.host;
+}
+const joinUrl = s => `${location.protocol}//${joinAddr(s)}/play?pin=${s.pin}`;
+
+// QR чоң экранда (проектор үчүн)
+const $qrBig = document.createElement('div');
+$qrBig.className = 'qr-overlay'; $qrBig.hidden = true;
+$qrBig.addEventListener('click', () => { $qrBig.hidden = true; });
+document.body.append($qrBig);
+addEventListener('keydown', e => { if (e.key === 'Escape') $qrBig.hidden = true; });
+function showQr() {
+  const s = state;
+  $qrBig.innerHTML = `<div class="qr-big-card">${QR.svg(joinUrl(s), { dark: '#1E1E9C', light: '#FCFAFF' })}
+    <div><div class="step">Скандаңыз же ачыңыз</div><div class="url">${esc(joinAddr(s))}</div>
+    <div class="step">PIN код</div><div class="pin">${s.pin.slice(0, 3)} ${s.pin.slice(3)}</div>
+    <div class="qr-count">Катышуучулар: <b>${s.players.length}</b></div>
+    <p class="muted small">Жабуу үчүн каалаган жерди басыңыз</p></div></div>`;
+  $qrBig.hidden = false;
+}
+
+const av = p => p.avatar ? `<span class="av-i">${p.avatar}</span>` : '';
+const chip = p => `<button class="chip" data-act="kick" data-pid="${p.id}" data-name="${esc(p.name)}" title="Оюнчуну чыгаруу">${av(p)}${esc(p.name)}</button>`;
+const tdot = (s, p) => s.teamCount && p.team >= 0 ? `<i class="tdot" style="--tc:${s.teamDefs[p.team].color}" title="${s.teamDefs[p.team].name}"></i>` : '';
+const teamBars = s => {
+  const max = Math.max(1, ...s.teams.map(t => t.score));
+  return `<div class="teambars">${s.teams.map((t, k) => `<div class="tbar" style="--tc:${t.color};animation-delay:${k * 80}ms">
+    <span class="tb-place">${k + 1}</span><span class="tb-name">${t.name}<span class="muted small"> · ${t.size} окуучу</span></span>
+    <span class="tb-track"><span style="width:${Math.max(4, t.score / max * 100)}%"></span></span><b class="tb-score">${t.score}</b></div>`).join('')}</div>
+    <p class="center muted small">Команданын упайы — мүчөлөрүнүн орточо упайы</p>`;
+};
+const explainBox = q => q.explain ? `<div class="explain"><b>💡 Түшүндүрмө</b><p>${esc(q.explain)}</p></div>` : '';
+
+function renderGame() {
+  const s = state;
+  if (s.phase === 'final') $qrBig.hidden = true;
+  else if (!$qrBig.hidden) showQr();
+  const key = s.phase + ':' + s.qIndex;
+  if (key !== lastKey) soundFor(s);
+  else if (s.phase === 'lobby' && s.players.length > lastCount) Music.sfx('join');
+  lastCount = s.players ? s.players.length : 0;
+  $app.classList.toggle('fresh', key !== lastKey);
+  lastKey = key;
+  const bar = (left, right = '') => `<div class="gamebar"><div>${left}</div><div class="grow"></div>${right}
+    ${musicBtn()}
+    <button class="ghost small" data-act="qr" title="Кечиккендер үчүн QR">QR</button>
+    <button class="ghost small" data-act="end">Бүтүрүү</button></div>`;
+
+  if (s.phase === 'lobby') {
+    const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+    const addr = joinAddr(s);
+    $app.innerHTML = `<section class="lobby">
+      <div class="joinbox">
+        <button class="qr-btn" data-act="qr" title="Чоңойтуу">${QR.svg(joinUrl(s), { dark: '#1E1E9C', light: '#FCFAFF' })}<span>⤢ Чоңойтуу</span></button>
+        <div class="join-text">
+          <div class="step">QR кодду камера менен скандаңыз</div>
+          <div class="join-or">же браузерде ачыңыз</div>
+          <div class="url">${esc(addr)}</div>
+          <div class="step">PIN код</div>
+          <div class="pin">${s.pin.slice(0, 3)} ${s.pin.slice(3)}</div>
+        </div>
+        ${local && s.lan.length > 1 ? `<div class="join-note">Ачылбаса: ${s.lan.slice(1).map(a => esc(a + ':' + s.port)).join(', ')}</div>` : ''}
+        ${local && !s.lan.length ? `<div class="join-note">Компьютер тармакка туташкан эмес — окуучулар кире алышпайт.</div>` : ''}
+      </div>
+      <div class="lobby-side">
+        <h2>${esc(s.title)}</h2>
+        <p class="muted">${s.total} суроо · Катышуучулар: <b>${s.players.length}</b></p>
+        <div style="display:flex;gap:.6rem;flex-wrap:wrap">
+          <button class="primary big" data-act="start" ${s.players.length ? '' : 'disabled'}>Оюнду баштоо ▶</button>
+          <button class="ghost" data-act="end">Жокко чыгаруу</button>${musicBtn()}</div>
+        <div class="team-set"><span class="muted">Командалар:</span>
+          ${[0, 2, 3, 4].map(n => `<button class="seg ${s.teamCount === n ? 'on' : ''}" data-act="teams" data-n="${n}">${n ? n : 'Жок'}</button>`).join('')}
+          ${s.teamCount ? '<button class="ghost small" data-act="shuffle" title="Окуучуларды командаларга кайра бөлүү">⇄ Аралаштыруу</button>' : ''}</div>
+        ${s.teamCount
+          ? `<div class="team-cols">${s.teamDefs.slice(0, s.teamCount).map((t, i) => {
+              const m = s.players.filter(p => p.team === i);
+              return `<div class="team-col" style="--tc:${t.color}"><div class="team-name"><i></i>${t.name} <span class="muted">${m.length}</span></div>
+                <div class="chips">${m.map(chip).join('') || '<span class="muted small">бош</span>'}</div></div>`; }).join('')}</div>`
+          : `<div class="chips">${s.players.map(chip).join('') || '<span class="muted">Окуучуларды күтүүдө…</span>'}</div>`}
+        ${s.players.length ? '<p class="muted small">Оюнчуну чыгаруу үчүн атын басыңыз.</p>' : ''}
+      </div></section>`;
+    return;
+  }
+
+  if (s.phase === 'question') {
+    const q = s.question;
+    $app.innerHTML = `${bar(`Суроо ${s.qIndex + 1} / ${s.total}`,
+      `<span class="pill">Жооп берди: <b>${s.answered}</b> / ${s.players.length}</span>
+       <button class="primary small" data-act="reveal">Жоопту көрсөтүү</button>`)}
+      <div class="stage"><div class="timer" id="timer">${Math.ceil(s.remaining / 1000)}</div><h1 class="qtext">${esc(q.text)}</h1></div>
+      <div class="progress"><div id="prog"></div></div>
+      ${q.type === 'text'
+        ? `<div class="write-hint"><span class="qtype-ic">Аа</span><div><b>Жообуңду телефонго жаз</b><p class="muted">Варианттар жок — окуучулар жоопту өздөрү жазышат.</p></div></div>`
+        : `<div class="answers n${q.options.length}">${q.options.map((o, i) => tile(q, o, i)).join('')}</div>`}`;
+    tick();
+    return;
+  }
+
+  if (s.phase === 'reveal') {
+    const q = s.question;
+    const right = s.players.filter(p => p.last && p.last.correct).length;
+    $app.innerHTML = `${bar(`Суроо ${s.qIndex + 1} / ${s.total}`,
+      `<button class="primary small" data-act="next">${s.teamCount ? 'Таблица →' : 'Лидерлер таблицасы →'}</button>`)}
+      <div class="stage"><h1 class="qtext">${esc(q.text)}</h1></div>
+      <div class="progress"><div style="width:0"></div></div>
+      ${q.type === 'text'
+        ? `<div class="text-reveal"><div class="tile t2 correct"><span class="otext">${q.accept.map(esc).join(' / ')}</span></div>
+            ${s.textCounts.length ? `<div class="tchips">${s.textCounts.map(t => `<span class="tchip ${t.correct ? 'ok' : ''}">${esc(t.text)}<b>${t.n}</b></span>`).join('')}</div>`
+              : '<p class="center muted">Эч ким жооп жазган жок.</p>'}</div>`
+        : q.type === 'poll'
+        ? `<div class="answers poll n${q.options.length}">${q.options.map((o, i) => {
+            const pct = s.answered ? Math.round(s.counts[i] / s.answered * 100) : 0;
+            return tile(q, o, i, 'pollt', `<span class="count">${s.counts[i]} · ${pct}%</span><span class="pollbar" style="width:${pct}%"></span>`); }).join('')}</div>`
+        : `<div class="answers n${q.options.length}">${q.options.map((o, i) => tile(q, o, i, i === q.correct ? 'correct' : 'dim', `<span class="count">${s.counts[i]}</span>`)).join('')}</div>`}
+      ${explainBox(q)}
+      <p class="summary">${q.type === 'poll' ? `Жооп бергендер: <b>${s.answered}</b> / ${s.players.length}` : `Туура жооп бергендер: <b>${right}</b> / ${s.players.length}`}</p>`;
+    return;
+  }
+
+  if (s.phase === 'board') {
+    const last = s.qIndex + 1 >= s.total;
+    $app.innerHTML = `${bar(`Суроо ${s.qIndex + 1} / ${s.total} бүттү`,
+      `<button class="primary small" data-act="next">${last ? 'Жыйынтык →' : 'Кийинки суроо →'}</button>`)}
+      ${s.teamCount ? `<h1 class="board-title">Командалар</h1>${teamBars(s)}<h2 class="board-sub">Мыкты оюнчулар</h2>` : '<h1 class="board-title">Лидерлер таблицасы</h1>'}
+      <ol class="board">${s.players.slice(0, s.teamCount ? 5 : 10).map((p, i) => `<li style="animation-delay:${i * 60}ms">
+        <span class="place">${i + 1}</span><span class="name">${tdot(s, p)}${av(p)}${esc(p.name)}</span>
+        ${p.last && p.last.gain ? `<span class="gain">+${p.last.gain}</span>` : ''}<span class="score">${p.score}</span></li>`).join('')}</ol>
+      ${s.players.length > (s.teamCount ? 5 : 10) ? `<p class="center muted">дагы ${s.players.length - (s.teamCount ? 5 : 10)} оюнчу</p>` : ''}`;
+    return;
+  }
+
+  if (s.phase === 'final') {
+    const r = s.results.players;
+    const graded = s.results.questions.filter(q => q.type !== 'poll').length;
+    const win = s.teamCount && s.teams[0];
+    const col = (p, n) => p ? `<div class="col p${n}">${p.avatar ? `<div class="pod-av">${p.avatar}</div>` : ''}<div class="nm">${esc(p.name)}</div><div class="muted">${p.score}</div><div class="bar">${n}</div></div>` : '';
+    $app.innerHTML = `<div class="gamebar"><div>${esc(s.title)} — жыйынтык</div><div class="grow"></div>
+        ${musicBtn()}<button class="ghost" data-act="csv">Жыйынтыкты жүктөп алуу (CSV)</button>
+        <button class="primary" data-act="home">Викториналарга</button></div>
+      ${win && r.length ? `<div class="team-win" style="--tc:${win.color}"><span>🏆 Жеңүүчү команда</span><b>${win.name}</b><span class="muted">${win.score} орточо упай</span></div>${teamBars(s)}<h2 class="board-sub">Мыкты оюнчулар</h2>` : ''}
+      ${r.length ? `<div class="podium">${col(r[1], 2)}${col(r[0], 1)}${col(r[2], 3)}</div>` : '<p class="center muted">Эч ким катышкан жок.</p>'}
+      ${r.length ? `<table class="res"><tr><th>Орун</th><th>Аты</th>${s.teamCount ? '<th>Команда</th>' : ''}<th>Туура</th><th>Упай</th></tr>
+        ${r.map((p, i) => `<tr><td>${i + 1}</td><td>${av(p)}${esc(p.name)}</td>${s.teamCount ? `<td>${tdot(s, p)}${p.team >= 0 ? s.teamDefs[p.team].name : '—'}</td>` : ''}<td>${p.history.filter(h => h && h.correct === true).length} / ${graded}</td><td><b>${p.score}</b></td></tr>`).join('')}</table>` : ''}`;
+  }
+}
+
+function tick() {
+  if (view !== 'game' || !state || state.phase !== 'question') return;
+  const left = Math.max(0, localEnd - Date.now());
+  const sec = Math.ceil(left / 1000);
+  const t = document.getElementById('timer'), p = document.getElementById('prog');
+  if (t) { t.textContent = sec; t.classList.toggle('low', sec <= 5); }
+  Music.setUrgent(sec <= 5);
+  if (p) p.style.width = (left / (state.question.time * 1000) * 100) + '%';
+}
+setInterval(tick, 200);
+
+function csv() {
+  const s = state, cell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const team = s.teamCount ? ['Команда'] : [];
+  const head = ['Орун', 'Аты', ...team, 'Упай', 'Туура', ...s.results.questions.map((q, i) => `С${i + 1}: ${q.text} ${q.type === 'poll' ? '(сурамжылоо)' : `(туурасы: ${q.correct})`}`)];
+  const rows = s.results.players.map((p, i) => [i + 1, p.name, ...(s.teamCount ? [p.team >= 0 ? s.teamDefs[p.team].name : '—'] : []), p.score, p.history.filter(h => h && h.correct === true).length,
+    ...s.results.questions.map((_, j) => { const h = p.history[j]; return !h ? '—' : h.answer === null ? 'жооп жок' : h.correct === null ? h.answer : `${h.correct ? '✓' : '✗'} ${h.answer}`; })]);
+  const text = '﻿' + [head, ...rows].map(r => r.map(cell).join(';')).join('\r\n');
+  download(`${fileName(s.title)} — жыйынтык.csv`, text, 'text/csv;charset=utf-8');
+}
+
+// ---------------- баскычтар ----------------
+$app.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const a = b.dataset.act, id = b.dataset.id;
+  const find = () => quizzes.find(q => q.id === id);
+  const card = b.closest('[data-q]'), qi = card ? +card.dataset.q : -1;
+
+  switch (a) {
+    case 'new': addMenu = false; draft = { id: uid(), title: '', questions: [blankQ()] }; renderEditor(); $app.querySelector('.title-input').focus(); break;
+    case 'edit': addMenu = false; draft = clone(find()); renderEditor(); break;
+    case 'copy': { const c = clone(find()); c.id = uid(); c.title += ' (көчүрмө)'; quizzes.unshift(c); save(); renderList(); break; }
+    case 'del': if (confirm(`«${find().title}» өчүрүлсүнбү?`)) { quizzes = quizzes.filter(q => q.id !== id); save(); renderList(); } break;
+    case 'play': launch(find()); break;
+    case 'import': $file.click(); break;
+
+    case 'back': if (!dirty || confirm('Өзгөртүүлөрдү сактабай чыгасызбы?')) { dirty = false; renderList(); } break;
+    case 'save': saveDraft(); toast('Сакталды'); break;
+    case 'saveplay': saveDraft(); launch(draft); break;
+    case 'export': download(`${fileName(draft.title)}.json`, JSON.stringify({ title: draft.title, questions: draft.questions }, null, 2), 'application/json'); break;
+    case 'addq': addMenu = true; renderEditor(); $app.querySelector('.addmenu').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); break;
+    case 'addcancel': addMenu = false; renderEditor(); break;
+    case 'addtype': addMenu = false; draft.questions.push(blankQ(b.dataset.type)); dirty = true; renderEditor();
+      { const ta = $app.querySelectorAll('textarea[data-f=text]')[draft.questions.length - 1]; ta.focus(); ta.scrollIntoView({ block: 'center' }); } break;
+    case 'addopt': { const q = draft.questions[qi]; if (q.options.length < MAX_OPT) { q.options.push(''); dirty = true; renderEditor(); $app.querySelectorAll(`[data-q="${qi}"] [data-f=opt]`)[q.options.length - 1].focus(); } break; }
+    case 'delopt': { e.preventDefault(); const q = draft.questions[qi], j = +b.dataset.o; if (q.options.length > MIN_OPT) {
+      q.options.splice(j, 1); if (q.correct === j) q.correct = 0; else if (q.correct > j) q.correct--; dirty = true; renderEditor(); } break; }
+    case 'addacc': { const q = draft.questions[qi]; if (q.accept.length < MAX_ACCEPT) { q.accept.push(''); dirty = true; renderEditor(); $app.querySelectorAll(`[data-q="${qi}"] [data-f=accept]`)[q.accept.length - 1].focus(); } break; }
+    case 'delacc': { const q = draft.questions[qi]; q.accept.splice(+b.dataset.o, 1); dirty = true; renderEditor(); break; }
+    case 'delq': if (draft.questions.length > 1 || confirm('Акыркы суроону өчүрөсүзбү?')) { draft.questions.splice(qi, 1); dirty = true; renderEditor(); } break;
+    case 'dup': draft.questions.splice(qi + 1, 0, clone(draft.questions[qi])); dirty = true; renderEditor(); break;
+    case 'up': case 'down': {
+      const j = a === 'up' ? qi - 1 : qi + 1;
+      if (j < 0 || j >= draft.questions.length) break;
+      [draft.questions[qi], draft.questions[j]] = [draft.questions[j], draft.questions[qi]]; dirty = true; renderEditor(); break;
+    }
+
+    case 'start': case 'reveal': case 'next': case 'shuffle': act(a); break;
+    case 'teams': act('teams', { n: +b.dataset.n }); break;
+    case 'end': if (confirm('Оюнду бүтүрүп, жыйынтыкты көрсөтөсүзбү?')) act('end'); break;
+    case 'kick': if (confirm(`«${b.dataset.name}» оюнчусун чыгарасызбы?`)) act('kick', { pid: b.dataset.pid }); break;
+    case 'csv': csv(); break;
+    case 'qr': showQr(); break;
+    case 'music': Music.toggle(); document.querySelectorAll('.music-btn').forEach(m => { m.classList.toggle('off', !Music.on); m.textContent = Music.on ? '♪ Музыка' : '♪ Үнсүз'; }); break;
+    case 'home': leaveGame(); renderList(); break;
+  }
+});
+
+$file.addEventListener('change', async () => {
+  const f = $file.files[0]; $file.value = '';
+  if (!f) return;
+  try {
+    const data = JSON.parse(await f.text());
+    const list = Array.isArray(data) ? data : [data];
+    let n = 0;
+    for (const q of list) {
+      if (!q || !Array.isArray(q.questions)) continue;
+      quizzes.unshift({
+        id: uid(), title: String(q.title || 'Импорт'),
+        questions: q.questions.filter(x => x && typeof x === 'object').map(fixQ),
+      });
+      n++;
+    }
+    if (!n) throw new Error();
+    save(); renderList(); toast(`Импорттолду: ${n}`);
+  } catch { toast('Викторина файлын окуу мүмкүн болбоду'); }
+});
+
+window.addEventListener('beforeunload', e => { if (view === 'edit' && dirty) e.preventDefault(); });
+
+// бет кайра жүктөлсө оюнду улантуу
+try { session = JSON.parse(sessionStorage.getItem('peremena.host')); } catch {}
+if (session) connect(); else renderList();
+</script>
+</body>
+</html>

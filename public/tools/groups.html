@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ky">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1E1E9C">
+<title>Топторго бөлүү — Билесиңби?</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,700;0,900;1,700;1,900&family=Inter:wght@400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="/style.css">
+<script src="/tools/tools.js"></script>
+</head>
+<body class="tool-page">
+<header class="top tool-top">
+  <a class="logo" href="/"><span class="mark">Б?</span><span class="hide-sm">Билесиң<em>би?</em></span></a>
+  <span class="crumb">Топторго бөлүү</span>
+  <div class="grow"></div>
+  <button class="ghost small" data-sound></button>
+  <button class="ghost small" data-fullscreen></button>
+</header>
+
+<main class="tool-main groups-main">
+  <section class="gpanel">
+    <div id="classbar"></div>
+    <div class="gsettings">
+      <div class="seg-tabs" role="tablist">
+        <button class="seg on" data-by="count">Топтордун саны</button>
+        <button class="seg" data-by="size">Топтогу окуучу</button>
+      </div>
+      <div class="stepper">
+        <button class="ghost" id="dec" aria-label="Азайтуу">−</button>
+        <b id="num">4</b>
+        <button class="ghost" id="inc" aria-label="Көбөйтүү">+</button>
+      </div>
+      <label class="check"><input type="checkbox" id="named" checked> Топторго ат берүү</label>
+      <div class="grow"></div>
+      <button class="primary big" id="go">⇄ Бөлүү</button>
+    </div>
+    <details class="absent">
+      <summary>Бүгүн келбегендер: <b id="absCount">0</b> <span class="muted small">— белгилөө үчүн атты басыңыз</span></summary>
+      <div class="name-chips toggle" id="roster"></div>
+    </details>
+    <p class="muted small" id="summary"></p>
+  </section>
+
+  <section class="ggrid" id="groups">
+    <div class="gempty">«⇄ Бөлүү» баскычын басыңыз — класс топторго кокус бөлүнөт.</div>
+  </section>
+</main>
+
+<script>
+const { $, esc, play, shuffle, classBar } = Tools;
+const NAMES = ['Шумкар', 'Барс', 'Тулпар', 'Бугу', 'Бүркүт', 'Илбирс', 'Кулан', 'Аргымак', 'Карагат', 'Арча', 'Ала-Тоо', 'Ысык-Көл'];
+const COLORS = ['#FFC83D', '#FCFAFF', '#FF8F6B', '#5EE6B0', '#B8B9F2', '#7FB2FF', '#FFD9A0', '#C9F27B', '#FF9EC7', '#9EE7FF', '#E2C6FF', '#FFE27A'];
+let cls, by = 'count', num = 4, absent = {};
+try { absent = JSON.parse(sessionStorage.getItem('bilesinbi.absent')) || {}; } catch {}
+try { const s = JSON.parse(localStorage.getItem('bilesinbi.groups')); if (s) { by = s.by; num = s.num; } } catch {}
+
+const bar = classBar('#classbar', c => { cls = c; drawRoster(); clear(); });
+cls = bar.current();
+const absentList = () => (absent[cls.id] || []).filter(n => cls.students.includes(n));
+const present = () => cls.students.filter(n => !absentList().includes(n));
+
+function syncSettings() {
+  document.querySelectorAll('[data-by]').forEach(b => b.classList.toggle('on', b.dataset.by === by));
+  const max = by === 'count' ? 12 : 10;
+  num = Math.min(max, Math.max(2, num));
+  $('#num').textContent = num;
+  const n = present().length;
+  const g = by === 'count' ? Math.min(num, n) : Math.ceil(n / num);
+  $('#summary').textContent = n < 2 ? 'Бөлүү үчүн кеминде 2 окуучу керек.'
+    : `${n} окуучу → ${g} топ, ар биринде ${Math.floor(n / g)}${n % g ? '–' + Math.ceil(n / g) : ''} окуучудан`;
+  try { localStorage.setItem('bilesinbi.groups', JSON.stringify({ by, num })); } catch {}
+}
+function drawRoster() {
+  const abs = absentList();
+  $('#roster').innerHTML = cls.students.map(n => `<button class="${abs.includes(n) ? 'off' : ''}" data-name="${esc(n)}">${esc(n)}</button>`).join('');
+  $('#absCount').textContent = abs.length;
+  syncSettings();
+}
+function clear() { $('#groups').innerHTML = '<div class="gempty">«⇄ Бөлүү» баскычын басыңыз — класс топторго кокус бөлүнөт.</div>'; }
+
+function split() {
+  const list = shuffle(present());
+  if (list.length < 2) return;
+  const g = by === 'count' ? Math.min(num, list.length) : Math.ceil(list.length / num);
+  const groups = Array.from({ length: g }, () => []);
+  list.forEach((n, i) => groups[i % g].push(n));
+  const names = shuffle(NAMES);
+  $('#groups').innerHTML = groups.map((m, i) => `
+    <div class="gcard" style="--gc:${COLORS[i % COLORS.length]};animation-delay:${i * 70}ms">
+      <div class="ghead"><b>${$('#named').checked ? names[i % names.length] : (i + 1) + '-топ'}</b><span>${m.length}</span></div>
+      <ol>${m.map(n => `<li>${esc(n)}</li>`).join('')}</ol>
+    </div>`).join('');
+  $('#groups').dataset.count = g;
+  play('shuffle');
+}
+
+document.querySelector('.seg-tabs').addEventListener('click', e => {
+  const b = e.target.closest('[data-by]'); if (!b) return;
+  by = b.dataset.by; num = by === 'count' ? 4 : 3; syncSettings();
+});
+$('#dec').addEventListener('click', () => { num--; syncSettings(); });
+$('#inc').addEventListener('click', () => { num++; syncSettings(); });
+$('#go').addEventListener('click', split);
+$('#roster').addEventListener('click', e => {
+  const b = e.target.closest('[data-name]'); if (!b) return;
+  const list = absent[cls.id] = absentList(), n = b.dataset.name, i = list.indexOf(n);
+  if (i >= 0) list.splice(i, 1); else list.push(n);
+  try { sessionStorage.setItem('bilesinbi.absent', JSON.stringify(absent)); } catch {}
+  drawRoster();
+});
+addEventListener('keydown', e => {
+  if (e.target.matches('input, textarea, select') || document.querySelector('.modal')) return;
+  if (e.code === 'Space' || e.key === 'Enter') { e.preventDefault(); document.activeElement.blur(); split(); }
+});
+drawRoster();
+</script>
+</body>
+</html>

@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ky">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1E1E9C">
+<title>Ызы-чуу өлчөгүч — Билесиңби?</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,700;0,900;1,700;1,900&family=Inter:wght@400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="/style.css">
+<script src="/tools/tools.js"></script>
+</head>
+<body class="tool-page noise-page">
+<header class="top tool-top">
+  <a class="logo" href="/"><span class="mark">Б?</span><span class="hide-sm">Билесиң<em>би?</em></span></a>
+  <span class="crumb">Ызы-чуу өлчөгүч</span>
+  <div class="grow"></div>
+  <button class="ghost small" data-sound></button>
+  <button class="ghost small" data-fullscreen></button>
+</header>
+
+<main class="tool-main noise-main">
+  <section class="nstart" id="startBox">
+    <div class="nface calm">🤫</div>
+    <h1>Класс канчалык тынч?</h1>
+    <p class="muted">Микрофон класстагы үндү угуп, экранда түс менен көрсөтөт. Үн эч жакка жазылбайт жана жөнөтүлбөйт.</p>
+    <button class="primary big" id="start">🎤 Микрофонду күйгүзүү</button>
+    <div class="err" id="err"></div>
+  </section>
+
+  <section class="nlive" id="live" hidden>
+    <div class="nstage">
+      <div class="nface" id="face">😊</div>
+      <div class="nstate" id="state">Тынч</div>
+    </div>
+    <div class="nmeter" aria-hidden="true">
+      <div class="nfill" id="fill"></div>
+      <div class="nlimit" id="limitMark"><span>Чек</span></div>
+    </div>
+    <canvas class="nhist" id="hist" aria-label="Акыркы мүнөттөгү ызы-чуу"></canvas>
+    <div class="nstats">
+      <div><b id="quiet">100%</b><span>тынч убакыт</span></div>
+      <div><b id="elapsed">0:00</b><span>өлчөнүп жатат</span></div>
+      <div><b id="alerts">0</b><span>эскертүү</span></div>
+    </div>
+    <div class="nsettings">
+      <label>Чек (качан кызыл болот) <input type="range" id="limit" min="30" max="95" value="65"></label>
+      <label>Микрофондун сезгичтиги <input type="range" id="sens" min="50" max="250" value="100"></label>
+      <button class="ghost" id="reset">↺ Статистиканы тазалоо</button>
+      <button class="ghost" id="stop">⏹ Токтотуу</button>
+    </div>
+  </section>
+</main>
+
+<div class="nalert" id="alert" hidden><b>Тынчыраак! 🤫</b></div>
+
+<script>
+const { $, play } = Tools;
+let stream = null, actx = null, analyser = null, buf = null, raf = 0;
+let level = 0, overSince = 0, lastAlert = 0, alerts = 0, quietMs = 0, totalMs = 0, lastT = 0;
+const hist = [];
+try { const s = JSON.parse(localStorage.getItem('bilesinbi.noise')); if (s) { $('#limit').value = s.limit; $('#sens').value = s.sens; } } catch {}
+const saveSet = () => { try { localStorage.setItem('bilesinbi.noise', JSON.stringify({ limit: +$('#limit').value, sens: +$('#sens').value })); } catch {} };
+
+async function start() {
+  $('#err').textContent = '';
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    $('#err').innerHTML = 'Браузер микрофонду бул дарек аркылуу бербейт. Мугалимдин компьютеринде <b>http://localhost:' + (location.port || 80) + '/tools/noise.html</b> ачыңыз.';
+    return;
+  }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  } catch (e) {
+    $('#err').textContent = e.name === 'NotAllowedError' ? 'Микрофонго уруксат берилген жок. Дарек тилкесиндеги 🎤 белгисин басып, уруксат бериңиз.' : 'Микрофон табылган жок.';
+    return;
+  }
+  actx = new (window.AudioContext || window.webkitAudioContext)();
+  const src = actx.createMediaStreamSource(stream);
+  analyser = actx.createAnalyser(); analyser.fftSize = 2048;
+  buf = new Float32Array(analyser.fftSize);
+  src.connect(analyser);
+  $('#startBox').hidden = true; $('#live').hidden = false;
+  sizeHist(); lastT = performance.now(); raf = requestAnimationFrame(tick);
+}
+function stop() {
+  cancelAnimationFrame(raf);
+  stream && stream.getTracks().forEach(t => t.stop());
+  actx && actx.close();
+  stream = actx = null;
+  $('#live').hidden = true; $('#startBox').hidden = false; $('#alert').hidden = true;
+  document.body.className = 'tool-page noise-page';
+}
+function tick(now) {
+  analyser.getFloatTimeDomainData(buf);
+  let sum = 0; for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+  const db = 20 * Math.log10(Math.sqrt(sum / buf.length) + 1e-9);   // ≈ −100 … 0
+  const sens = +$('#sens').value / 100;
+  const raw = Math.max(0, Math.min(100, (db + 72) * 1.55 * sens));
+  level += (raw - level) * (raw > level ? 0.25 : 0.06);              // тез көтөрүлөт, жай түшөт
+  const limit = +$('#limit').value;
+  const zone = level >= limit ? 'loud' : level >= limit * 0.7 ? 'mid' : 'calm';
+  const dt = Math.min(200, now - lastT); lastT = now;
+  totalMs += dt; if (zone !== 'loud') quietMs += dt;
+
+  $('#fill').style.width = level + '%';
+  $('#limitMark').style.left = limit + '%';
+  document.body.className = 'tool-page noise-page z-' + zone;
+  $('#face').textContent = { calm: '😊', mid: '😐', loud: '😫' }[zone];
+  $('#state').textContent = { calm: 'Тынч', mid: 'Бир аз ызы-чуу', loud: 'Өтө катуу!' }[zone];
+
+  // 1,5 секунддан ашык катуу болсо — эскертүү (10 секундда бирден ашык эмес)
+  if (zone === 'loud') { if (!overSince) overSince = now; } else overSince = 0;
+  if (overSince && now - overSince > 1500 && now - lastAlert > 10000) {
+    lastAlert = now; alerts++; play('warn');
+    $('#alert').hidden = false; setTimeout(() => { $('#alert').hidden = true; }, 2500);
+  }
+  if (!hist.length || now - hist[hist.length - 1].t > 250) { hist.push({ t: now, v: level }); if (hist.length > 240) hist.shift(); drawHist(limit); }
+  $('#quiet').textContent = Math.round(quietMs / Math.max(1, totalMs) * 100) + '%';
+  const s = Math.floor(totalMs / 1000); $('#elapsed').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  $('#alerts').textContent = alerts;
+  raf = requestAnimationFrame(tick);
+}
+const hc = $('#hist'), hx = hc.getContext('2d');
+function sizeHist() { const r = hc.getBoundingClientRect(), d = devicePixelRatio || 1; hc.width = r.width * d; hc.height = r.height * d; }
+function drawHist(limit) {
+  const W = hc.width, H = hc.height, n = 240, bw = W / n;
+  hx.clearRect(0, 0, W, H);
+  hist.forEach((p, i) => {
+    const x = W - (hist.length - i) * bw, h = Math.max(2, p.v / 100 * H);
+    hx.fillStyle = p.v >= limit ? '#FF8F6B' : p.v >= limit * 0.7 ? '#FFC83D' : '#5EE6B0';
+    hx.fillRect(x, H - h, Math.max(1, bw - 1), h);
+  });
+  hx.strokeStyle = 'rgba(252,250,255,.5)'; hx.setLineDash([6, 6]); hx.lineWidth = 2;
+  const y = H - limit / 100 * H; hx.beginPath(); hx.moveTo(0, y); hx.lineTo(W, y); hx.stroke(); hx.setLineDash([]);
+}
+
+$('#start').addEventListener('click', start);
+$('#stop').addEventListener('click', stop);
+$('#reset').addEventListener('click', () => { quietMs = totalMs = 0; alerts = 0; hist.length = 0; });
+$('#limit').addEventListener('input', saveSet);
+$('#sens').addEventListener('input', saveSet);
+addEventListener('resize', () => { if (stream) sizeHist(); });
+</script>
+</body>
+</html>
