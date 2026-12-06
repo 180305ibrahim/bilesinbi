@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="ky">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="theme-color" content="#1E1E9C">
+<title>Билесиңби? — оюнга кир</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,700;0,900;1,700;1,900&family=Inter:wght@400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="/style.css">
+<script src="/live.js"></script>
+</head>
+<body>
+<main id="app" style="padding:0"></main>
+<script>
+const $app = document.getElementById('app');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const L = 'АБВГД';
+const SKEY = 'peremena.player';
+let sess = null, es = null, state = null, localEnd = 0, answeredQ = -1, lastKey = '';
+try { sess = JSON.parse(sessionStorage.getItem(SKEY)); } catch {}
+
+const AVATARS = ['🦊','🐼','🐯','🦁','🐸','🐵','🐨','🐰','🐻','🐱','🐶','🦄','🐧','🦉','🐢','🐙','🦋','🐝','🐬','🦖','🐲','🦅','🐎','🐑','🚀','⚽','🎸','🌟','🍉','🤖'];
+let avatar = '';
+try { avatar = localStorage.getItem('bilesinbi.avatar') || ''; } catch {}
+if (!AVATARS.includes(avatar)) avatar = AVATARS[Math.floor(Math.random() * AVATARS.length)];
+
+function renderJoin(err = '') {
+  document.body.className = '';
+  const pin = new URLSearchParams(location.search).get('pin') || '';
+  $app.innerHTML = `<form class="joinform" id="jf">
+      <a href="/" class="mark" title="Башкы бет" style="text-decoration:none">Б?</a><h1>Билесиң<em>би?</em></h1><p class="muted" style="margin-top:0">Сабактагы жандуу викторина</p>
+      <input id="pin" inputmode="numeric" maxlength="7" placeholder="Оюндун PIN коду" value="${esc(pin)}" autocomplete="off" required>
+      <div class="name-row"><span class="av-pick" id="avNow" aria-hidden="true">${avatar}</span>
+        <input id="name" maxlength="20" placeholder="Атың" autocomplete="off" required></div>
+      <div class="av-label muted small">Аватарыңды танда</div>
+      <div class="av-grid" role="radiogroup" aria-label="Аватар">${AVATARS.map(a => `<button type="button" class="av${a === avatar ? ' on' : ''}" data-av="${a}" role="radio" aria-checked="${a === avatar}">${a}</button>`).join('')}</div>
+      <button class="primary big" id="go">Кирүү</button>
+      <div class="err">${esc(err)}</div>
+    </form>
+    <p class="center"><a href="/host.html" class="muted small">Мен мугалиммин →</a></p>`;
+  document.getElementById(pin ? 'name' : 'pin').focus();
+}
+
+$app.addEventListener('click', e => {
+  const b = e.target.closest('[data-av]'); if (!b) return;
+  avatar = b.dataset.av;
+  try { localStorage.setItem('bilesinbi.avatar', avatar); } catch {}
+  document.querySelectorAll('[data-av]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); });
+  const now = document.getElementById('avNow'); now.textContent = avatar; now.classList.remove('pop'); void now.offsetWidth; now.classList.add('pop');
+});
+$app.addEventListener('submit', async e => {
+  e.preventDefault();
+  if (e.target.id === 'wf') {
+    const text = document.getElementById('wa').value.trim();
+    if (!text) { document.getElementById('werr').textContent = 'Жообуңду жаз'; return; }
+    if (state && state.phase === 'question' && answeredQ !== state.qIndex) answer({ text });
+    return;
+  }
+  const btn = document.getElementById('go'); btn.disabled = true;
+  try {
+    const r = await fetch('/api/join', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pin: document.getElementById('pin').value, name: document.getElementById('name').value, avatar }) });
+    const d = await r.json().catch(() => ({}));
+    if (d.redirect) { location.href = d.redirect; return; }
+    if (!r.ok) throw new Error(d.error || 'Кире алган жоксуң');
+    sess = { pin: d.pin, pid: d.pid };
+    sessionStorage.setItem(SKEY, JSON.stringify(sess));
+    connect();
+  } catch (err) {
+    btn.disabled = false;
+    $app.querySelector('.err').textContent = err.message;
+  }
+});
+
+// бет жабылып же кайра жүктөлүп жатканда байланыштын үзүлүшү ката эмес
+let unloading = false;
+addEventListener('beforeunload', () => { unloading = true; setTimeout(() => { unloading = false; }, 2000); });
+function connect() {
+  $app.innerHTML = '<div class="big-msg muted">Туташууда…</div>';
+  es = new LiveSource(`/api/events?pin=${encodeURIComponent(sess.pin)}&pid=${encodeURIComponent(sess.pid)}`);
+  es.onmessage = e => { state = JSON.parse(e.data); localEnd = Date.now() + (state.remaining || 0); render(); };
+  es.onerror = () => { if (es.readyState === EventSource.CLOSED && !unloading) leave('Оюн менен байланыш үзүлдү. Кайра кир.'); };
+}
+function leave(msg) {
+  if (es) es.close();
+  es = null; sess = null; state = null;
+  sessionStorage.removeItem(SKEY);
+  renderJoin(msg);
+}
+
+async function answer(payload) {
+  answeredQ = state.qIndex;
+  render();
+  try {
+    const r = await fetch('/api/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pin: sess.pin, pid: sess.pid, ...payload }) });
+    if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(d.error); }
+  } catch (err) {
+    if (state && state.phase === 'question') { answeredQ = -1; render(); }
+  }
+}
+
+function render() {
+  const s = state;
+  if (s.phase === 'kicked') return leave('Мугалим сени оюндан чыгарды.');
+  document.body.className = '';
+  const key = s.phase + ':' + s.qIndex + ':' + (!!s.done || answeredQ === s.qIndex);
+  // суроо учурунда экран өзгөрбөйт — жазылып жаткан жоопту өчүрбөш үчүн кайра тартпайбыз
+  if (s.phase === 'question' && key === lastKey) { tick(); return; }
+  $app.classList.toggle('fresh', key !== lastKey);
+  lastKey = key;
+  const head = `<div class="phead">${s.team ? `<i class="tdot" style="--tc:${s.team.color}" title="${esc(s.team.name)}"></i>` : ''}<span class="ph-av">${s.avatar || ''}</span><span>${esc(s.name)}</span><span class="grow"></span><span class="pill">${s.score} упай</span></div>`;
+  const teamPill = s.team ? `<div class="team-pill" style="--tc:${s.team.color}"><i class="tdot"></i>${esc(s.team.name)}</div>` : '';
+  const explain = s.explain ? `<div class="explain"><b>💡 Түшүндүрмө</b><p>${esc(s.explain)}</p></div>` : '';
+  let body = '';
+
+  if (s.phase === 'lobby') {
+    body = `<div class="big-msg"><div class="lobby-av">${s.avatar || '🙂'}</div><h2>Сен оюндасың!</h2>
+      ${s.team ? `<p>Сенин командаң:</p>${teamPill}` : ''}
+      <p>Экранды кара — азыр баштайбыз.</p><p class="muted">${esc(s.title)}</p></div>`;
+  } else if (s.phase === 'question') {
+    const done = !!s.done || answeredQ === s.qIndex;
+    const q = s.question;
+    body = done
+      ? `<div class="big-msg"><div class="emoji">⏳</div><h2>Жооп кабыл алынды</h2><p class="muted">Башкаларды күтүп жатабыз…</p></div>`
+      : `<div class="pscreen"><div class="muted small">Суроо ${s.qIndex + 1} / ${s.total}</div>
+          <div class="pq"><div class="timer" id="timer">${Math.ceil(s.remaining / 1000)}</div><div>${esc(s.question.text)}</div></div>
+          ${q.type === 'text'
+            ? `<form class="pwrite" id="wf"><input id="wa" maxlength="80" placeholder="Жообуңду жаз" autocomplete="off" autocapitalize="off" enterkeyhint="send">
+                <button class="primary big">Жөнөтүү →</button><div class="err" id="werr"></div></form>`
+            : `<div class="pans n${q.options.length}">${q.options.map((o, i) =>
+            `<button class="tile t${i}" data-choice="${i}"><span class="letter">${q.type === 'tf' ? (i ? '✗' : '✓') : L[i]}</span><span class="otext">${esc(o)}</span></button>`).join('')}</div>`}</div>`;
+  } else if (s.phase === 'reveal' && !s.last) {
+    body = `<div class="big-msg"><div class="emoji">👋</div><h2>Сен оюндасың!</h2><p>Кийинки суроого жооп бересиң.</p></div>`;
+  } else if (s.phase === 'reveal' && s.last.poll) {
+    const l = s.last;
+    body = `<div class="big-msg">${l.answered
+        ? `<div class="emoji">📊</div><div class="result">Рахмат!</div><p>Сенин тандооң: <b>${esc(l.mine)}</b></p>`
+        : `<div class="emoji">⌛</div><div class="result">Убакыт бүттү</div>`}
+      <p class="muted">Жыйынтыкты экрандан кара</p>${explain}</div>`;
+  } else if (s.phase === 'reveal') {
+    const l = s.last;
+    document.body.className = !l.answered ? 'none' : l.correct ? 'win' : 'lose';
+    body = `<div class="big-msg">
+      ${!l.answered ? `<div class="emoji">⌛</div><div class="result">Убакыт бүттү</div>`
+        : l.correct ? `<div class="emoji">🎉</div><div class="result">Туура!</div><div class="gain-big">+${l.gain}</div>${l.streak >= 3 ? `<p>🔥 Катары менен ${l.streak} туура жооп (+100)</p>` : ''}`
+        : `<div class="emoji">😕</div><div class="result">Туура эмес</div>`}
+      ${s.qType === 'text' && l.answered ? `<p>Сенин жообуң: <b>${esc(l.mine)}</b></p>` : ''}
+      ${l.correct ? '' : `<p>Туура жооп: <b>${esc(s.correctText)}</b></p>`}
+      ${explain}
+      <p class="muted">Сенин ордуң: ${s.rank} / ${s.count}</p></div>`;
+  } else if (s.phase === 'board') {
+    body = `<div class="big-msg"><div class="emoji">📊</div><h2>${s.rank}-орун (${s.count} оюнчу)</h2>
+      <p>${s.score} упай</p>${s.team ? `${teamPill}<p>Командаң: <b>${s.team.rank}-орун</b> (${s.team.of} команда)</p>` : ''}<p class="muted">Таблицаны экрандан кара</p></div>`;
+  } else if (s.phase === 'final') {
+    const medal = ['🥇', '🥈', '🥉'][s.rank - 1] || '🏁';
+    body = `<div class="big-msg"><div class="emoji">${medal}</div><h2>Оюн бүттү!</h2>
+      <p style="font-size:1.4rem">Сенин ордуң: <b>${s.rank}</b> / ${s.count}</p><p>${s.score} упай</p>
+      ${s.team ? `${teamPill}<p>${s.team.rank === 1 ? '🏆 Сенин командаң жеңди!' : `Командаң: <b>${s.team.rank}-орун</b>`}</p>` : ''}
+      <button class="primary" data-leave>Чыгуу</button></div>`;
+  }
+  $app.innerHTML = head + body;
+  const wa = document.getElementById('wa');
+  if (wa) wa.focus();
+  tick();
+}
+
+$app.addEventListener('click', e => {
+  const b = e.target.closest('[data-choice]');
+  if (b && state && state.phase === 'question' && answeredQ !== state.qIndex) answer({ choice: +b.dataset.choice });
+  if (e.target.closest('[data-leave]')) leave();
+});
+
+function tick() {
+  const t = document.getElementById('timer');
+  if (!t || !state || state.phase !== 'question') return;
+  const sec = Math.max(0, Math.ceil((localEnd - Date.now()) / 1000));
+  t.textContent = sec; t.classList.toggle('low', sec <= 5);
+}
+setInterval(tick, 250);
+
+if (sess) connect(); else renderJoin();
+</script>
+</body>
+</html>

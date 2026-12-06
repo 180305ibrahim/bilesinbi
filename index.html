@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="ky">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1E1E9C">
+<title>Билесиңби? — мугалимдин сабактагы куралдары</title>
+<meta name="description" content="Викторина, сөз булуту, онлайн доска, чыгуу билети, таймер, кокус окуучу, топторго бөлүү, ызы-чуу өлчөгүч — сабакка керектүү куралдар бир жерде. Бекер, каттоосуз, кыргыз тилинде.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,700;0,900;1,700;1,900&family=Inter:wght@400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="landing">
+
+<header class="top lp-top">
+  <a class="logo" href="/"><span class="mark">Б?</span><span>Билесиң<em>би?</em></span></a>
+  <div class="grow"></div>
+  <a class="lp-link" href="#tools">Куралдар</a>
+  <a class="lp-link hide-sm" href="#quiz">Викторина</a>
+  <a class="btn-ghost" href="#pinForm">Оюнга кирүү</a>
+</header>
+
+<main class="lp">
+
+  <!-- HERO -->
+  <section class="lp-hero">
+    <div class="lp-hero-text">
+      <div class="eyebrow">Мугалимдин санариптик куралдары</div>
+      <h1>Сабакка керектүүнүн <em>баары</em> бир жерде</h1>
+      <p class="lp-lead">Викторина, сөз булуту, онлайн доска, чыгуу билети, таймер, кокус окуучу, топторго бөлүү жана ызы-чуу өлчөгүч. Бекер, каттоосуз, кыргыз тилинде — проекторго же интерактивдүү тактага чыгарыңыз.</p>
+      <div class="hero-actions">
+        <a class="btn-gold" href="#tools">Куралдарды көрүү ↓</a>
+        <a class="btn-ghost big-ghost" href="/host.html">Викторина түзүү</a>
+      </div>
+      <form class="pin-card pin-mini" id="pinForm" novalidate>
+        <label for="pin" class="eyebrow">Окуучусуңбу? PIN менен кир</label>
+        <div class="pin-row">
+          <input id="pin" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="PIN код" aria-describedby="pinHint">
+          <button class="primary" type="submit">Кирүү →</button>
+        </div>
+        <div class="err" id="pinErr" role="alert"></div>
+        <p class="muted small" id="pinHint">PIN кодду мугалим экранда көрсөтөт. Каттоонун кереги жок.</p>
+        <a class="resume" id="resume" href="/play.html" hidden>Оюн уланып жатат — кайтуу →</a>
+      </form>
+    </div>
+
+    <div class="lp-visual collage" aria-hidden="true">
+      <a class="cl cl-timer" href="/tools/timer.html" tabindex="-1">
+        <svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="50" class="ring-bg"/><circle cx="60" cy="60" r="50" class="ring"/></svg>
+        <b>04:59</b><span>Таймер</span>
+      </a>
+      <a class="cl cl-wheel" href="/tools/picker.html" tabindex="-1">
+        <svg viewBox="0 0 100 100" class="mini-wheel"><g>
+          <path d="M50 50L50 4A46 46 0 0 1 89.8 27Z" fill="#FFC83D"/><path d="M50 50L89.8 27A46 46 0 0 1 89.8 73Z" fill="#FCFAFF"/>
+          <path d="M50 50L89.8 73A46 46 0 0 1 50 96Z" fill="#1819E0"/><path d="M50 50L50 96A46 46 0 0 1 10.2 73Z" fill="#B8B9F2"/>
+          <path d="M50 50L10.2 73A46 46 0 0 1 10.2 27Z" fill="#FFC83D"/><path d="M50 50L10.2 27A46 46 0 0 1 50 4Z" fill="#13136E"/></g>
+          <circle cx="50" cy="50" r="9" fill="#1E1E9C" stroke="#FCFAFF" stroke-width="3"/></svg>
+        <span>Кокус окуучу</span>
+      </a>
+      <a class="cl cl-groups" href="/tools/groups.html" tabindex="-1">
+        <div class="mg"><i style="--c:#FFC83D"></i><i style="--c:#FFC83D"></i><i style="--c:#FFC83D"></i></div>
+        <div class="mg"><i style="--c:#5EE6B0"></i><i style="--c:#5EE6B0"></i><i style="--c:#5EE6B0"></i></div>
+        <div class="mg"><i style="--c:#FF8F6B"></i><i style="--c:#FF8F6B"></i><i style="--c:#FF8F6B"></i></div>
+        <span>Топторго бөлүү</span>
+      </a>
+      <a class="cl cl-noise" href="/tools/noise.html" tabindex="-1">
+        <div class="mn"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <span>Ызы-чуу</span>
+      </a>
+      <a class="cl cl-quiz" href="/host.html" tabindex="-1">
+        <span class="mark">Б?</span><b>Викторина</b><span class="cl-sub">PIN 482 915</span>
+      </a>
+    </div>
+  </section>
+
+  <!-- КУРАЛДАР -->
+  <section id="tools" class="lp-section">
+    <div class="eyebrow">Куралдар</div>
+    <h2>Сабактын ар бир мүнөтү үчүн</h2>
+    <div class="tools-grid">
+      <a class="tool-card featured" href="/host.html">
+        <div class="tool-ic"><span class="mark">Б?</span></div>
+        <div class="tool-body">
+          <h3>Викторина</h3>
+          <p class="muted">Суроо экранда, жооп телефондо. Тест, туура/туура эмес, текст жооп жана сурамжылоо. Командалар, түшүндүрмөлөр, музыка, жыйынтык Excel'де.</p>
+          <div class="tags"><span>Окуучулар телефондон</span><span>QR менен кирүү</span><span>Командалар</span></div>
+        </div>
+        <span class="tool-go">Ачуу →</span>
+      </a>
+      <a class="tool-card" href="/tools/timer.html">
+        <div class="tool-ic"><svg viewBox="0 0 48 48"><circle cx="24" cy="26" r="16"/><path d="M24 17v9l6 4M19 5h10M24 5v5"/></svg></div>
+        <div class="tool-body"><h3>Таймер</h3><p class="muted">Чоң сандар, тегерек көрсөткүч жана коңгуроо. Секундомер да бар.</p></div>
+        <span class="tool-go">Ачуу →</span>
+      </a>
+      <a class="tool-card" href="/tools/picker.html">
+        <div class="tool-ic"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="18"/><path d="M24 6v36M8.4 15l31.2 18M8.4 33l31.2-18"/><circle cx="24" cy="24" r="4"/></svg></div>
+        <div class="tool-body"><h3>Кокус окуучу</h3><p class="muted">Дөңгөлөктү айлантыңыз — тактага ким чыгат? Тандалгандар кайталанбайт.</p></div>
+        <span class="tool-go">Ачуу →</span>
+      </a>
+      <a class="tool-card" href="/tools/groups.html">
+        <div class="tool-ic"><svg viewBox="0 0 48 48"><circle cx="14" cy="16" r="5"/><circle cx="34" cy="16" r="5"/><circle cx="24" cy="32" r="5"/><path d="M6 28c1-4 4-6 8-6M42 28c-1-4-4-6-8-6M16 44c1-4 4-6 8-6s7 2 8 6"/></svg></div>
+        <div class="tool-body"><h3>Топторго бөлүү</h3><p class="muted">Классты бир басуу менен 2–8 топко же жуптарга кокус бөлөт.</p></div>
+        <span class="tool-go">Ачуу →</span>
+      </a>
+      <a class="tool-card" href="/tools/noise.html">
+        <div class="tool-ic"><svg viewBox="0 0 48 48"><path d="M8 30v-8M15 34V18M22 38V12M29 34V18M36 30v-8M42 27v-2"/></svg></div>
+        <div class="tool-body"><h3>Ызы-чуу өлчөгүч</h3><p class="muted">Микрофон аркылуу класстагы ызы-чууну көрсөтөт: жашыл, сары, кызыл.</p></div>
+        <span class="tool-go">Ачуу →</span>
+      </a>
+      <a class="tool-card" href="/tools/cloud.html">
+        <div class="tool-ic"><svg viewBox="0 0 48 48"><path d="M10 30c-4 0-6-3-6-6s3-6 6-6c1-5 5-8 10-8 4 0 8 3 9 7 1-1 3-1 4-1 5 0 8 4 8 8s-3 6-7 6z"/><path d="M15 38h8M27 38h6M18 43h12"/></svg></div>
+        <div class="tool-body"><h3>Сөз булуту</h3><p class="muted">Окуучулар телефондон бир сөз жазат — экранда жандуу булут пайда болот.</p></div>
+        <span class="tool-go">Ачуу →</span>
+      </a>
+      <a class="tool-card" href="/tools/board.html">
+        <div class="tool-ic"><svg viewBox="0 0 48 48"><rect x="6" y="8" width="36" height="26" rx="3"/><path d="M16 42l8-8 8 8M14 20l6 5 12-10"/></svg></div>
+        <div class="tool-body"><h3>Онлайн доска</h3><p class="muted">Калем, маркер, фигуралар, текст жана сүрөт. Бир нече барак, PNG катары сактоо.</p></div>
+        <span class="tool-go">Ачуу →</span>
+      </a>
+      <a class="tool-card" href="/tools/exit.html">
+        <div class="tool-ic"><svg viewBox="0 0 48 48"><path d="M12 6h18l8 8v28H12z"/><path d="M30 6v8h8M18 24h14M18 31h14M18 38h8"/></svg></div>
+        <div class="tool-body"><h3>Чыгуу билети</h3><p class="muted">Сабактын аягында окуучулар телефондон жооп берет: ким түшүндү, ким түшүнбөй калды.</p></div>
+        <span class="tool-go">Ачуу →</span>
+      </a>
+    </div>
+  </section>
+
+  <!-- САНДАР -->
+  <section class="lp-nums">
+    <div><b>8 курал</b><span>бир сайтта</span></div>
+    <div><b>0 сом</b><span>толугу менен бекер</span></div>
+    <div><b>Каттоосуз</b><span>ачып эле колдонуңуз</span></div>
+    <div><b>Кыргызча</b><span>бүт интерфейс</span></div>
+  </section>
+
+  <!-- ВИКТОРИНА КАНТИП ИШТЕЙТ -->
+  <section id="quiz" class="lp-section">
+    <div class="eyebrow">Викторина кантип иштейт</div>
+    <h2>Үч кадам — жана класс оюнда</h2>
+    <div class="steps">
+      <div class="step-card">
+        <div class="step-n">1</div>
+        <h3>Мугалим викторина түзөт</h3>
+        <p class="muted">Суроо жазасыз, түрүн жана убакытты тандайсыз. Даяр викторинаны файлдан жүктөсө да болот.</p>
+      </div>
+      <div class="step-card">
+        <div class="step-n">2</div>
+        <h3>Окуучулар PIN же QR менен кирет</h3>
+        <p class="muted">Ошол эле Wi-Fi'дан телефон менен кирет. Колдонмо, пароль — эч нерсе керек эмес.</p>
+      </div>
+      <div class="step-card">
+        <div class="step-n">3</div>
+        <h3>Ким тез — ошол жеңет</h3>
+        <p class="muted">Туура жана тез жооп көп упай берет. Ар суроодон кийин — таблица, аягында — пьедестал.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- CTA -->
+  <section class="lp-cta">
+    <div>
+      <h2>Кийинки сабагыңызды <em>жандуу</em> өткөрүңүз</h2>
+      <p>Даяр мисал викторина жана мисал класс тизмеси менен баштасаңыз да болот.</p>
+    </div>
+    <a class="btn-gold" href="#tools">Баштоо →</a>
+  </section>
+</main>
+
+<footer class="lp-foot">
+  <span class="mark">Б?</span><span>Билесиңби? · мугалимдин сабактагы куралдары</span>
+  <div class="grow"></div>
+  <a href="/host.html">Викторина</a><a href="/tools/timer.html">Таймер</a><a href="/tools/picker.html">Кокус окуучу</a><a href="/tools/groups.html">Топтор</a><a href="/tools/noise.html">Ызы-чуу</a><a href="/tools/cloud.html">Сөз булуту</a><a href="/tools/board.html">Доска</a><a href="/tools/exit.html">Чыгуу билети</a>
+</footer>
+
+<script>
+const form = document.getElementById('pinForm');
+const pin = document.getElementById('pin');
+const err = document.getElementById('pinErr');
+pin.addEventListener('input', () => {
+  const d = pin.value.replace(/\D/g, '').slice(0, 6);
+  pin.value = d.length > 3 ? d.slice(0, 3) + ' ' + d.slice(3) : d;
+  err.textContent = '';
+});
+form.addEventListener('submit', e => {
+  e.preventDefault();
+  const d = pin.value.replace(/\D/g, '');
+  if (d.length !== 6) { err.textContent = 'PIN код 6 сандан турат'; pin.focus(); return; }
+  // PIN кайсы куралга таандык — серверден сурайбыз
+  fetch('/api/kind?pin=' + d).then(r => r.json()).catch(() => ({})).then(r => {
+    if (r.kind === 'cloud') location.href = '/word?pin=' + d;
+    else if (r.kind === 'ticket') location.href = '/ticket?pin=' + d;
+    else if (r.kind === 'quiz') location.href = '/play.html?pin=' + d;
+    else { err.textContent = 'Мындай PIN табылган жок — мугалимден кайра сура'; pin.focus(); }
+  });
+});
+// окуучу оюнда болсо — кайтууга шилтеме
+try { if (sessionStorage.getItem('peremena.player')) document.getElementById('resume').hidden = false; } catch {}
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+{
+  "name": "bilesinbi",
+  "version": "1.0.0",
+  "description": "Билесиңби? — мугалимдин сабактагы куралдары: викторина, сөз булуту, чыгуу билети, доска, таймер жана башкалар",
+  "private": true,
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ky">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1E1E9C">
+<title>Чыгуу билети — Билесиңби?</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,700;0,900;1,700;1,900&family=Inter:wght@400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="/style.css">
+<script src="/live.js"></script>
+</head>
+<body>
+<div class="phead"><a href="/" class="mark" style="text-decoration:none">Б?</a><span>Чыгуу билети</span><span class="grow"></span></div>
+<main id="app" class="word-main"></main>
+<script>
+const $app = document.getElementById('app');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const LEVELS = [
+  { e: '😕', t: 'Түшүнгөн жокмун' },
+  { e: '🤔', t: 'Бир аз түшүндүм' },
+  { e: '🙂', t: 'Жакшы түшүндүм' },
+  { e: '🤩', t: 'Толук түшүндүм' },
+];
+let cid = '', savedName = '';
+try { cid = localStorage.getItem('bilesinbi.cid'); if (!cid) { cid = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('bilesinbi.cid', cid); } } catch { cid = Math.random().toString(36).slice(2); }
+try { savedName = localStorage.getItem('bilesinbi.name') || ''; } catch {}
+let pin = (new URLSearchParams(location.search).get('pin') || '').replace(/\D/g, '');
+let es = null, state = null, sig = '', editing = false, unloading = false;
+addEventListener('beforeunload', () => { unloading = true; setTimeout(() => { unloading = false; }, 2000); });
+
+function renderPin(err = '') {
+  sig = '';
+  $app.innerHTML = `<form class="joinform" id="pf">
+      <h1>Чыгуу <em>билети</em></h1><p class="muted" style="margin-top:0">Мугалим экранда көрсөткөн PIN кодду жаз</p>
+      <input id="pin" inputmode="numeric" maxlength="7" placeholder="PIN код" autocomplete="off" value="${esc(pin)}">
+      <button class="primary big">Кирүү</button><div class="err">${esc(err)}</div></form>`;
+  document.getElementById('pin').focus();
+}
+async function check(p) {
+  const r = await fetch('/api/kind?pin=' + p).then(r => r.json()).catch(() => ({}));
+  if (r.kind === 'quiz') { location.href = '/play?pin=' + p; return; }
+  if (r.kind === 'cloud') { location.href = '/word?pin=' + p; return; }
+  if (r.kind !== 'ticket') { renderPin('Мындай PIN менен чыгуу билети табылган жок'); return; }
+  pin = p; history.replaceState(null, '', '/ticket?pin=' + p); connect();
+}
+function connect() {
+  $app.innerHTML = '<div class="big-msg muted">Туташууда…</div>';
+  es = new LiveSource(`/api/ticket/events?pin=${pin}&cid=${encodeURIComponent(cid)}`);
+  es.onmessage = e => { state = JSON.parse(e.data); render(); };
+  es.onerror = () => {
+    if (es.readyState === EventSource.CLOSED && !unloading && !(state && state.ended)) { es.close(); renderPin('Байланыш үзүлдү же билет бүттү'); }
+  };
+}
+
+function render() {
+  const s = state;
+  if (s.ended) {
+    es.close(); sig = '';
+    $app.innerHTML = `<div class="big-msg"><div class="emoji">🎟️</div><h2>Чыгуу билети жабылды</h2><p class="muted">Рахмат! Кийинки сабакта көрүшкөнчө.</p><a class="btn-ghost" href="/">Башкы бет</a></div>`;
+    return;
+  }
+  // окуучу жазып жатканда экран кайра тартылбайт
+  const nsig = JSON.stringify([s.title, s.questions, s.rating, s.anon, s.open, s.mine, editing]);
+  if (nsig === sig) return;
+  sig = nsig;
+  const showForm = s.open && (!s.mine || editing);
+  if (!showForm) {
+    $app.innerHTML = `<div class="word-card">
+        <div class="big-msg small-msg">${s.mine
+          ? `<div class="emoji">✅</div><h2>Рахмат! Билетиң кабыл алынды</h2>`
+          : `<div class="emoji">⏸</div><h2>Мугалим кабыл алууну токтотту</h2>`}</div>
+        ${s.mine ? summary(s) : ''}
+        ${s.mine && s.open ? '<button class="ghost wide" id="edit">✎ Жоопторду оңдоо</button>' : ''}
+      </div>`;
+    return;
+  }
+  const m = s.mine || { name: savedName, rating: null, answers: [] };
+  $app.innerHTML = `<form class="word-card ticket-form" id="tf" novalidate>
+      <div class="eyebrow">Чыгуу билети</div>
+      <h1 class="word-q">${esc(s.title || 'Сабак кандай өттү?')}</h1>
+      ${s.anon ? '<p class="muted small">🔒 Анонимдүү — атың көрүнбөйт</p>' : `<label class="fld">Атың<input id="name" maxlength="30" autocomplete="given-name" placeholder="Аты-жөнүң" value="${esc(m.name || savedName)}"></label>`}
+      ${s.rating ? `<div class="fld"><span>Бүгүнкү теманы канчалык түшүндүң?</span>
+        <div class="rate-row">${LEVELS.map((l, i) => `<label class="rate"><input type="radio" name="rating" value="${i}" ${m.rating === i ? 'checked' : ''}><span class="re">${l.e}</span><span class="rt">${l.t}</span></label>`).join('')}</div></div>` : ''}
+      ${s.questions.map((q, i) => `<label class="fld">${esc(q)}<textarea data-a="${i}" rows="3" maxlength="400" placeholder="Жообуң…">${esc(m.answers[i] || '')}</textarea></label>`).join('')}
+      <div class="err" id="terr"></div>
+      <button class="primary big">${s.mine ? 'Сактоо ✓' : 'Жөнөтүү →'}</button>
+      ${s.mine ? '<button type="button" class="ghost wide" id="cancel">Жокко чыгаруу</button>' : ''}
+    </form>`;
+}
+function summary(s) {
+  const m = s.mine;
+  return `<div class="tsum">
+      ${m.rating !== null ? `<div class="tsum-rate"><span>${LEVELS[m.rating].e}</span>${esc(LEVELS[m.rating].t)}</div>` : ''}
+      ${s.questions.map((q, i) => m.answers[i] ? `<div class="xqa"><span class="muted small">${esc(q)}</span><p>${esc(m.answers[i])}</p></div>` : '').join('')}
+    </div>`;
+}
+
+$app.addEventListener('click', e => {
+  if (e.target.id === 'edit') { editing = true; render(); }
+  if (e.target.id === 'cancel') { editing = false; render(); }
+});
+$app.addEventListener('submit', async e => {
+  e.preventDefault();
+  if (e.target.id === 'pf') {
+    const p = document.getElementById('pin').value.replace(/\D/g, '');
+    if (p.length !== 6) return renderPin('PIN код 6 сандан турат');
+    return check(p);
+  }
+  if (e.target.id !== 'tf') return;
+  const s = state, err = document.getElementById('terr'), btn = e.target.querySelector('.primary');
+  const nameEl = document.getElementById('name');
+  const name = nameEl ? nameEl.value.trim() : '';
+  const r = e.target.querySelector('input[name=rating]:checked');
+  const answers = s.questions.map((_, i) => e.target.querySelector(`[data-a="${i}"]`).value.trim());
+  if (!s.anon && !name) { err.textContent = 'Атыңды жаз'; nameEl.focus(); return; }
+  if (s.rating && !r) { err.textContent = 'Канчалык түшүнгөнүңдү белгиле'; return; }
+  if (!s.rating && answers.every(a => !a)) { err.textContent = 'Жок дегенде бир суроого жооп жаз'; return; }
+  btn.disabled = true;
+  try {
+    const res = await fetch('/api/ticket/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin, cid, name, rating: r ? +r.value : null, answers }) });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(d.error || 'Ката');
+    if (name) { savedName = name; try { localStorage.setItem('bilesinbi.name', name); } catch {} }
+    state.mine = d.mine; editing = false; sig = ''; render();
+  } catch (ex) { btn.disabled = false; err.textContent = ex.message; }
+});
+if (pin.length === 6) check(pin); else renderPin();
+</script>
+</body>
+</html>

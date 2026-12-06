@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="ky">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1E1E9C">
+<title>Чыгуу билети — Билесиңби?</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,700;0,900;1,700;1,900&family=Inter:wght@400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="/style.css">
+<script src="/live.js"></script>
+<script src="/qr.js"></script>
+<script src="/tools/tools.js"></script>
+</head>
+<body class="tool-page exit-page">
+<header class="top tool-top">
+  <a class="logo" href="/"><span class="mark">Б?</span><span class="hide-sm">Билесиң<em>би?</em></span></a>
+  <span class="crumb">Чыгуу билети</span>
+  <div class="grow"></div>
+  <button class="ghost small" data-fullscreen></button>
+</header>
+
+<main class="tool-main" id="app"></main>
+<div class="qr-overlay" id="qrBig" hidden></div>
+
+<script>
+const { $, esc, play } = Tools;
+const $app = $('#app'), $qr = $('#qrBig');
+const SKEY = 'bilesinbi.exit';
+const LEVELS = [
+  { e: '😕', t: 'Түшүнгөн жокмун', c: '#FF7A8A' },
+  { e: '🤔', t: 'Бир аз түшүндүм', c: '#FF8F6B' },
+  { e: '🙂', t: 'Жакшы түшүндүм', c: '#FFC83D' },
+  { e: '🤩', t: 'Толук түшүндүм', c: '#5EE6B0' },
+];
+const TEMPLATES = [
+  { name: 'Классикалык', rating: true, q: ['Бүгүн эмнени үйрөндүң?', 'Эмне түшүнүксүз калды?'] },
+  { name: '3-2-1', rating: false, q: ['Бүгүн үйрөнгөн 3 нерсени жаз', 'Кызыктуу болгон 2 нерсе', 'Дагы билгиң келген 1 суроо'] },
+  { name: 'Тез текшерүү', rating: true, q: ['Бүгүнкү теманы бир сүйлөм менен түшүндүрүп бер'] },
+  { name: 'Сабакка баа', rating: true, q: ['Сабакта эмне жакты?', 'Кийинки сабакта эмнени өзгөртөр элең?'] },
+];
+let session = null, es = null, state = null, unloading = false;
+let view = 'q', showNames = false, filter = null, seen = new Set(), lastCount = 0;
+try { session = JSON.parse(sessionStorage.getItem(SKEY)); } catch {}
+addEventListener('beforeunload', () => { unloading = true; setTimeout(() => { unloading = false; }, 2000); });
+
+async function api(path, body) {
+  const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || 'Сервер катасы');
+  return d;
+}
+const act = (action, extra = {}) => api('/api/ticket/host', { pin: session.pin, hostKey: session.hostKey, action, ...extra }).catch(e => alert(e.message));
+
+// ---------------- даярдоо ----------------
+function renderSetup(prev) {
+  const p = prev || { title: '', rating: true, questions: TEMPLATES[0].q, anon: false };
+  const qs = [0, 1, 2].map(i => p.questions[i] || '');
+  $app.innerHTML = `<form class="cloud-setup exit-setup" id="setup" novalidate>
+      <div class="eyebrow">Чыгуу билети</div>
+      <h1>Сабактын аягында — <em>ким эмнени түшүндү?</em></h1>
+      <p class="muted">Окуучулар эшиктен чыгаардан мурун телефондон 1–2 мүнөттө жооп беришет. Сиз ким түшүнбөй калганын дароо көрөсүз.</p>
+      <div class="tpl-row">${TEMPLATES.map((t, i) => `<button type="button" class="idea" data-tpl="${i}"><b>${esc(t.name)}</b> · ${t.rating ? 'баалоо + ' : ''}${t.q.length} суроо</button>`).join('')}</div>
+      <label class="fld"><span>Сабак / класс <span class="muted small">— милдеттүү эмес</span></span><input id="title" maxlength="80" placeholder="Мисалы: Бөлчөктөр · 5-А" value="${esc(p.title)}"></label>
+      <label class="check big-check"><input type="checkbox" id="rating" ${p.rating ? 'checked' : ''}> Өзүн баалоо: «Бүгүнкү теманы канчалык түшүндүң?»
+        <span class="lvl-preview">${LEVELS.map(l => l.e).join(' ')}</span></label>
+      <div class="fld"><span>Ачык суроолор <span class="muted small">— бошун калтырсаңыз, ал суроо берилбейт</span></span>
+        ${qs.map((q, i) => `<input class="qinp" data-i="${i}" maxlength="160" placeholder="${i + 1}-суроо" value="${esc(q)}">`).join('')}
+      </div>
+      <label class="check"><input type="checkbox" id="anon" ${p.anon ? 'checked' : ''}> Анонимдүү — окуучулар атын жазбайт</label>
+      <div class="err" id="err"></div>
+      <button class="primary big">Баштоо ▶</button>
+    </form>`;
+}
+$app.addEventListener('click', e => {
+  const t = e.target.closest('[data-tpl]');
+  if (t) {
+    const tpl = TEMPLATES[+t.dataset.tpl];
+    $('#rating').checked = tpl.rating;
+    document.querySelectorAll('.qinp').forEach((inp, i) => { inp.value = tpl.q[i] || ''; });
+  }
+});
+$app.addEventListener('submit', async e => {
+  if (e.target.id !== 'setup') return;
+  e.preventDefault();
+  const body = {
+    title: $('#title').value.trim(), rating: $('#rating').checked, anon: $('#anon').checked,
+    questions: [...document.querySelectorAll('.qinp')].map(i => i.value.trim()).filter(Boolean),
+  };
+  if (!body.rating && !body.questions.length) { $('#err').textContent = 'Кеминде бир суроо жазыңыз же өзүн баалоону күйгүзүңүз'; return; }
+  try {
+    session = { ...(await api('/api/ticket/new', body)), setup: body };
+    sessionStorage.setItem(SKEY, JSON.stringify(session));
+    seen = new Set(); lastCount = 0; filter = null;
+    connect();
+  } catch (err) { $('#err').textContent = err.message; }
+});
+
+// ---------------- жандуу ----------------
+function connect() {
+  $app.innerHTML = '<p class="center muted">Туташууда…</p>';
+  es = new LiveSource(`/api/ticket/events?pin=${session.pin}&host=${encodeURIComponent(session.hostKey)}`);
+  es.onmessage = e => { const prev = state; state = JSON.parse(e.data); render(prev); };
+  es.onerror = () => { if (es.readyState === EventSource.CLOSED && !unloading) { const s = session && session.setup; leave(); renderSetup(s); } };
+}
+function leave() {
+  if (es) es.close();
+  es = null; session = null; state = null; $qr.hidden = true;
+  sessionStorage.removeItem(SKEY);
+}
+function joinAddr(s) {
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  return local && s.lan.length ? `${s.lan[0]}:${s.port}` : location.host;
+}
+const joinUrl = s => `${location.protocol}//${joinAddr(s)}/ticket?pin=${s.pin}`;
+const pinFmt = p => p.slice(0, 3) + ' ' + p.slice(3);
+const who = a => state.anon ? `Окуучу ${a.id}` : a.name;
+
+function render(prev) {
+  const s = state;
+  if (!$('#xsum')) {
+    $app.innerHTML = `<section class="exit-live">
+      <div class="cloud-head">
+        <div class="cloud-q"><div class="eyebrow">Чыгуу билети</div><h1 id="xt"></h1></div>
+        <button class="cloud-join" data-act="qr" title="Чоңойтуу">
+          <span class="cj-qr" id="cjqr"></span>
+          <span class="cj-text"><span class="cj-step">Скандаңыз же ачыңыз</span><b id="cjurl"></b>
+            <span class="cj-step">PIN</span><span class="cj-pin" id="cjpin"></span></span>
+        </button>
+      </div>
+      <div class="xsum" id="xsum"></div>
+      <div class="cloud-bar">
+        <div class="seg-tabs"><button class="seg" data-view="q">Суроолор боюнча</button><button class="seg" data-view="s">Окуучулар боюнча</button></div>
+        <button class="ghost small" data-act="names" id="bnames"></button>
+        <span class="pill filter-pill" id="fpill" hidden></span>
+        <div class="grow"></div>
+        <button class="ghost small" data-act="toggle" id="btoggle"></button>
+        <button class="ghost small" data-act="csv" title="Excel үчүн жүктөп алуу">⬇ CSV</button>
+        <button class="ghost small" data-act="qr">QR</button>
+        <button class="ghost small" data-act="new">Жаңы билет</button>
+        <button class="ghost small danger" data-act="end">Бүтүрүү</button>
+      </div>
+      <div id="xbody"></div>
+    </section>`;
+  }
+  if (!prev || prev.pin !== s.pin) {
+    $('#cjqr').innerHTML = QR.svg(joinUrl(s), { dark: '#1E1E9C', light: '#FCFAFF' });
+    $('#cjurl').textContent = joinAddr(s);
+    $('#cjpin').textContent = pinFmt(s.pin);
+  }
+  $('#xt').textContent = s.title || 'Сабак кандай өттү?';
+  $('#btoggle').textContent = s.open ? '⏸ Токтотуу' : '▶ Улантуу';
+  $('#btoggle').title = s.open ? 'Жаңы жоопторду кабыл алууну токтотуу' : 'Жоопторду кайра кабыл алуу';
+  if (s.count > lastCount && prev) play('pip');
+  lastCount = s.count;
+  drawSummary(); drawBody();
+}
+
+function drawSummary() {
+  const s = state;
+  const rated = s.dist.reduce((a, b) => a + b, 0);
+  const avg = rated ? Math.round(s.dist.reduce((a, n, i) => a + n * i, 0) / rated / 3 * 100) : null;
+  const max = Math.max(1, ...s.dist);
+  $('#xsum').innerHTML = `
+    <div class="xcount"><b>${s.count}</b><span>окуучу жөнөттү</span>${s.open ? '' : '<em class="xclosed">⏸ токтотулду</em>'}</div>
+    ${s.rating ? `<div class="xlevels">
+        ${LEVELS.map((l, i) => `<button class="xlvl ${filter === i ? 'on' : ''} ${filter !== null && filter !== i ? 'dim' : ''}" data-filter="${i}" style="--lc:${l.c}" title="Ушул жоопторду гана көрсөтүү">
+          <span class="xe">${l.e}</span>
+          <span class="xbar"><i style="height:${s.dist[i] / max * 100}%"></i></span>
+          <b>${s.dist[i]}</b><span class="xl">${l.t}</span></button>`).join('')}
+      </div>
+      <div class="xavg"><span class="muted small">Орточо түшүнүү</span><b>${avg === null ? '—' : avg + '%'}</b>
+        <span class="xmeter"><i style="width:${avg || 0}%"></i></span>
+        ${s.dist[0] + s.dist[1] ? `<span class="small">${s.dist[0] + s.dist[1]} окуучуга кайра түшүндүрүү керек</span>` : ''}</div>` : ''}`;
+  const fp = $('#fpill');
+  fp.hidden = filter === null;
+  if (filter !== null) fp.innerHTML = `${LEVELS[filter].e} ${esc(LEVELS[filter].t)} <button class="xclear" data-filter="${filter}" title="Чыпканы алып салуу">×</button>`;
+  document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === view));
+  $('#bnames').hidden = s.anon;
+  $('#bnames').textContent = showNames ? '🙈 Аттарды жашыруу' : '👁 Аттарды көрсөтүү';
+}
+
+function drawBody() {
+  const s = state;
+  const list = s.list.filter(a => filter === null || a.rating === filter);
+  const fresh = a => { const n = !seen.has(a.id); return n ? ' fresh-card' : ''; };
+  const meta = a => `${a.rating !== null ? `<span title="${esc(LEVELS[a.rating].t)}">${LEVELS[a.rating].e}</span>` : ''}${showNames || s.anon ? `<span>${esc(who(a))}</span>` : ''}`;
+  let html;
+  if (!s.list.length) {
+    html = `<div class="cloud-empty xempty"><div class="ce-ic">🎟️</div><b>Билеттер күтүлүүдө…</b><span class="muted">Окуучулар QR же PIN менен кирип, жооп беришет</span></div>`;
+  } else if (!list.length) {
+    html = `<p class="center muted">Бул чыпка боюнча жооп жок.</p>`;
+  } else if (view === 'q' && s.questions.length) {
+    html = `<div class="xcols" style="--n:${s.questions.length}">${s.questions.map((q, qi) => {
+      const items = list.filter(a => a.answers[qi]);
+      return `<div class="xcol"><h3>${esc(q)} <span class="pill">${items.length}</span></h3>
+        ${items.map(a => `<div class="xcard${fresh(a)}" style="--lc:${a.rating !== null ? LEVELS[a.rating].c : 'var(--line)'}">
+          <p>${esc(a.answers[qi])}</p><div class="xmeta">${meta(a)}</div></div>`).join('') || '<p class="muted small">Азырынча жооп жок</p>'}
+      </div>`;
+    }).join('')}</div>`;
+  } else {
+    html = `<div class="xgrid">${list.map(a => `<div class="xcard xstudent${fresh(a)}" style="--lc:${a.rating !== null ? LEVELS[a.rating].c : 'var(--line)'}">
+        <div class="xshead"><b>${showNames || s.anon ? esc(who(a)) : `Окуучу ${a.id}`}</b>
+          ${a.rating !== null ? `<span class="xrate">${LEVELS[a.rating].e} ${esc(LEVELS[a.rating].t)}</span>` : ''}
+          <button class="xdel" data-del="${a.id}" title="Бул жоопту өчүрүү">×</button></div>
+        ${s.questions.map((q, i) => a.answers[i] ? `<div class="xqa"><span class="muted small">${esc(q)}</span><p>${esc(a.answers[i])}</p></div>` : '').join('')}
+      </div>`).join('')}</div>`;
+  }
+  $('#xbody').innerHTML = html;
+  s.list.forEach(a => seen.add(a.id));
+}
+
+function csv() {
+  const s = state, cell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const head = ['№', ...(s.anon ? [] : ['Аты']), ...(s.rating ? ['Түшүнүү'] : []), ...s.questions, 'Убакыт'];
+  const rows = s.list.map(a => [a.id, ...(s.anon ? [] : [a.name]), ...(s.rating ? [`${a.rating + 1} — ${LEVELS[a.rating].t}`] : []),
+    ...s.questions.map((_, i) => a.answers[i]), new Date(a.at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })]);
+  const text = '﻿' + [head, ...rows].map(r => r.map(cell).join(';')).join('\r\n');
+  const name = (s.title || 'чыгуу билети').replace(/[\\/:*?"<>|]+/g, '').trim().slice(0, 60) || 'чыгуу билети';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+  a.download = `${name} — ${new Date().toLocaleDateString('ru-RU')}.csv`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function showQr() {
+  const s = state;
+  $qr.innerHTML = `<div class="qr-big-card">${QR.svg(joinUrl(s), { dark: '#1E1E9C', light: '#FCFAFF' })}
+    <div><div class="step">Скандаңыз же ачыңыз</div><div class="url">${esc(joinAddr(s))}</div>
+    <div class="step">PIN код</div><div class="pin">${pinFmt(s.pin)}</div>
+    <div class="qr-count">Жөнөткөндөр: <b>${s.count}</b></div>
+    <p class="muted small">Жабуу үчүн каалаган жерди басыңыз</p></div></div>`;
+  $qr.hidden = false;
+}
+$qr.addEventListener('click', () => { $qr.hidden = true; });
+addEventListener('keydown', e => { if (e.key === 'Escape') $qr.hidden = true; });
+
+$app.addEventListener('click', e => {
+  if (!state) return;
+  const f = e.target.closest('[data-filter]');
+  if (f) { const i = +f.dataset.filter; filter = filter === i ? null : i; drawSummary(); drawBody(); return; }
+  const v = e.target.closest('[data-view]');
+  if (v) { view = v.dataset.view; drawSummary(); drawBody(); return; }
+  const d = e.target.closest('[data-del]');
+  if (d) { if (confirm('Бул окуучунун билетин өчүрөсүзбү?')) act('remove', { id: +d.dataset.del }); return; }
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  switch (b.dataset.act) {
+    case 'qr': showQr(); break;
+    case 'names': showNames = !showNames; drawSummary(); drawBody(); break;
+    case 'toggle': act(state.open ? 'close' : 'open'); break;
+    case 'csv': csv(); break;
+    case 'new':
+    case 'end': {
+      const isNew = b.dataset.act === 'new';
+      const msg = state.count ? `${isNew ? 'Жаңы билет баштоо үчүн бул билет бүтөт.' : 'Чыгуу билетин бүтүрөсүзбү?'} Жооптор өчөт — керек болсо адегенде CSV жүктөп алыңыз.` : (isNew ? 'Жаңы билет баштайсызбы?' : 'Чыгуу билетин бүтүрөсүзбү?');
+      if (confirm(msg)) { const setup = session.setup; act('end'); leave(); renderSetup(setup); }
+      break;
+    }
+  }
+});
+
+if (session) connect(); else renderSetup();
+</script>
+</body>
+</html>

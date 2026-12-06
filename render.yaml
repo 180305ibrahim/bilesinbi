@@ -1,0 +1,9 @@
+# Render.com: «New → Blueprint» ушул файлды окуп, сайтты өзү түзөт
+services:
+  - type: web
+    name: bilesinbi
+    runtime: node
+    plan: free
+    buildCommand: echo "пакеттер керек эмес"
+    startCommand: node server.js
+    healthCheckPath: /
