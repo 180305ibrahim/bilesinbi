@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="ky">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1E1E9C">
+<title>Онлайн доска — Билесиңби?</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,700;0,900;1,700;1,900&family=Inter:wght@400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="/style.css">
+<script src="/tools/tools.js"></script>
+</head>
+<body class="tool-page board-page">
+<header class="top tool-top">
+  <a class="logo" href="/"><span class="mark">Б?</span><span class="hide-sm">Билесиң<em>би?</em></span></a>
+  <span class="crumb">Онлайн доска</span>
+  <div class="grow"></div>
+  <span class="muted small hide-sm" id="saved"></span>
+  <div class="btools head-tools">
+    <div class="bgroup pages">
+      <button data-act="prev" title="Мурунку барак (PageUp)">‹</button>
+      <b id="pageNo">1 / 1</b>
+      <button data-act="next" title="Кийинки барак (PageDown)">›</button>
+      <button data-act="add" title="Жаңы барак">+</button>
+      <button data-act="delpage" title="Баракты өчүрүү">×</button>
+    </div>
+    <div class="bgroup">
+      <button data-act="png" title="Сүрөт катары сактоо">⬇ PNG</button>
+      <button data-fullscreen></button>
+    </div>
+  </div>
+</header>
+
+<main class="board-main">
+  <div class="btools" id="btools">
+    <div class="bgroup" id="toolsG">
+      <button data-tool="pen" title="Калем (P)"><svg viewBox="0 0 24 24"><path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M14 7l3 3"/></svg></button>
+      <button data-tool="marker" title="Маркер — тунук боёк (M)"><svg viewBox="0 0 24 24"><path d="M9 15l-4 4H3v-2l4-4"/><path d="M7 13l8-8 4 4-8 8z"/><path d="M13 21h8" class="hl"/></svg></button>
+      <button data-tool="eraser" title="Өчүргүч (E)"><svg viewBox="0 0 24 24"><path d="M8 20h12"/><path d="M4 15l9-9 6 6-7 7H8z"/><path d="M9 10l6 6"/></svg></button>
+      <button data-tool="text" title="Текст (T)"><svg viewBox="0 0 24 24"><path d="M5 7V4h14v3M12 4v16M9 20h6"/></svg></button>
+      <button data-tool="line" title="Түз сызык (L) — Shift: 45°"><svg viewBox="0 0 24 24"><path d="M5 19L19 5"/></svg></button>
+      <button data-tool="arrow" title="Жебе (A)"><svg viewBox="0 0 24 24"><path d="M5 19L19 5M10 5h9v9"/></svg></button>
+      <button data-tool="rect" title="Төрт бурчтук (R) — Shift: квадрат"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="1"/></svg></button>
+      <button data-tool="ellipse" title="Тегерек (O) — Shift: айлана"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="8.5" ry="6.5"/></svg></button>
+    </div>
+    <div class="bgroup colors" id="colorsG"></div>
+    <div class="bgroup" id="sizesG">
+      <button data-size="0" title="Ичке (1)"><i style="--d:5px"></i></button>
+      <button data-size="1" title="Орто (2)"><i style="--d:9px"></i></button>
+      <button data-size="2" title="Жоон (3)"><i style="--d:15px"></i></button>
+    </div>
+    <div class="bgroup">
+      <button data-act="undo" title="Артка (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg></button>
+      <button data-act="redo" title="Алдыга (Ctrl+Shift+Z)"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/></svg></button>
+      <button data-act="image" title="Сүрөт кошуу (же Ctrl+V)"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 8"/></svg></button>
+      <button data-act="clear" title="Баракты тазалоо"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
+    </div>
+    <div class="grow"></div>
+    <div class="bgroup">
+      <select id="bg" title="Тактанын түсү"><option value="navy">Көк такта</option><option value="white">Ак такта</option><option value="green">Жашыл такта</option></select>
+      <select id="pattern" title="Фон"><option value="none">Бош</option><option value="grid">Тор</option><option value="lines">Сызык</option><option value="dots">Чекит</option></select>
+    </div>
+  </div>
+
+  <div class="bwrap" id="wrap">
+    <canvas id="main"></canvas>
+    <canvas id="live"></canvas>
+    <div class="bhint" id="hint" hidden></div>
+  </div>
+  <input type="file" id="file" accept="image/*" hidden>
+</main>
+
+<script>
+const { $ } = Tools;
+const KEY = 'bilesinbi.board';
+// бирдиктер: тактанын туурасы дайыма 1000 бирдик — экран өзгөрсө да чийме ордунда калат
+const COLORS = ['#FCFAFF', '#13136E', '#FFC83D', '#FF7A8A', '#5EE6B0', '#7FB2FF', '#FF8F6B', '#C49BFF'];
+const SIZES = [3, 6, 12], TEXT = [28, 42, 66];
+const BGS = {
+  navy: { c: '#1E1E9C', line: 'rgba(252,250,255,.15)', ink: '#FCFAFF' },
+  white: { c: '#FCFAFF', line: 'rgba(30,30,156,.17)', ink: '#13136E' },
+  green: { c: '#1F4D3A', line: 'rgba(255,255,255,.14)', ink: '#FCFAFF' },
+};
+const CELL = 40;
+const wrap = $('#wrap'), main = $('#main'), live = $('#live');
+const mc = main.getContext('2d'), lc = live.getContext('2d');
+let W = 0, H = 0, U = 1, dpr = 1;
+let doc = { bg: 'navy', pattern: 'grid', pages: [{ items: [] }], cur: 0 };
+try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && Array.isArray(d.pages) && d.pages.length) doc = { ...doc, ...d, cur: Math.min(d.cur | 0, d.pages.length - 1) }; } catch {}
+doc.pages.forEach(p => { p.bg = BGS[p.bg] ? p.bg : (BGS[doc.bg] ? doc.bg : 'navy'); p.pattern = p.pattern || doc.pattern || 'grid'; });
+let tool = 'pen', colorIdx = null, size = 1, cur = null, pendingImage = null, textBox = null;
+const page = () => doc.pages[doc.cur];
+// фон ар бир баракта өзүнчө
+const bgOf = () => page().bg, patOf = () => page().pattern;
+const ink = () => colorIdx === null ? BGS[bgOf()].ink : COLORS[colorIdx];
+
+// ---------------- сүрөттөө ----------------
+const imgCache = new Map();
+function imageFor(src) {
+  let im = imgCache.get(src);
+  if (!im) { im = new Image(); im.onload = () => redraw(); im.src = src; imgCache.set(src, im); }
+  return im;
+}
+function strokePath(c, pts) {
+  c.beginPath();
+  c.moveTo(pts[0][0], pts[0][1]);
+  if (pts.length < 3) { const p = pts[pts.length - 1]; c.lineTo(p[0] + .01, p[1]); return; }
+  for (let i = 1; i < pts.length - 1; i++) {
+    const mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2;
+    c.quadraticCurveTo(pts[i][0], pts[i][1], mx, my);
+  }
+  const l = pts[pts.length - 1]; c.lineTo(l[0], l[1]);
+}
+function drawItem(c, it) {
+  c.save();
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  c.strokeStyle = c.fillStyle = it.color || '#000';
+  c.lineWidth = it.size;
+  switch (it.type) {
+    case 'marker': c.globalAlpha = bgOf() === 'white' ? .4 : .6; c.lineWidth = it.size * 3.2; c.lineCap = 'butt'; strokePath(c, it.pts); c.stroke(); break;
+    case 'eraser': c.globalCompositeOperation = 'destination-out'; c.lineWidth = it.size * 5; strokePath(c, it.pts); c.stroke(); break;
+    case 'pen': strokePath(c, it.pts); c.stroke(); break;
+    case 'line': case 'arrow': {
+      c.beginPath(); c.moveTo(it.x1, it.y1); c.lineTo(it.x2, it.y2); c.stroke();
+      if (it.type === 'arrow') {
+        const a = Math.atan2(it.y2 - it.y1, it.x2 - it.x1), L = Math.max(16, it.size * 4.5);
+        c.beginPath(); c.moveTo(it.x2, it.y2);
+        c.lineTo(it.x2 - L * Math.cos(a - .45), it.y2 - L * Math.sin(a - .45));
+        c.lineTo(it.x2 - L * Math.cos(a + .45), it.y2 - L * Math.sin(a + .45));
+        c.closePath(); c.fill(); c.stroke();
+      }
+      break;
+    }
+    case 'rect': c.strokeRect(Math.min(it.x1, it.x2), Math.min(it.y1, it.y2), Math.abs(it.x2 - it.x1), Math.abs(it.y2 - it.y1)); break;
+    case 'ellipse':
+      c.beginPath(); c.ellipse((it.x1 + it.x2) / 2, (it.y1 + it.y2) / 2, Math.abs(it.x2 - it.x1) / 2, Math.abs(it.y2 - it.y1) / 2, 0, 0, Math.PI * 2); c.stroke(); break;
+    case 'text':
+      c.font = `700 ${it.size}px Inter, system-ui, sans-serif`; c.textBaseline = 'top';
+      it.text.split('\n').forEach((ln, i) => c.fillText(ln, it.x, it.y + i * it.size * 1.25));
+      break;
+    case 'image': { const im = imageFor(it.src); if (im.complete && im.naturalWidth) c.drawImage(im, it.x, it.y, it.w, it.h); break; }
+  }
+  c.restore();
+}
+function redraw() {
+  mc.setTransform(dpr * U, 0, 0, dpr * U, 0, 0);
+  mc.clearRect(0, 0, 1000, H / U + 1);
+  for (const it of page().items) drawItem(mc, it);
+}
+function drawLive() {
+  lc.setTransform(dpr * U, 0, 0, dpr * U, 0, 0);
+  lc.clearRect(0, 0, 1000, H / U + 1);
+  if (cur && cur.type !== 'eraser') drawItem(lc, cur);
+}
+function resize() {
+  const r = wrap.getBoundingClientRect();
+  W = r.width; H = r.height; dpr = devicePixelRatio || 1; U = W / 1000;
+  for (const cv of [main, live]) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  wrap.style.setProperty('--cell', CELL * U + 'px');
+  redraw(); drawLive();
+}
+new ResizeObserver(resize).observe(wrap);
+
+// ---------------- сактоо ----------------
+let saveT = 0;
+function save() {
+  clearTimeout(saveT);
+  saveT = setTimeout(() => {
+    const data = JSON.stringify({ cur: doc.cur, pages: doc.pages.map(p => ({ bg: p.bg, pattern: p.pattern, items: p.items })) });
+    try { localStorage.setItem(KEY, data); $('#saved').textContent = '✓ Сакталды'; }
+    catch { $('#saved').textContent = '⚠ Сакталган жок — эс тутум толду (сүрөттөрдү азайтыңыз)'; }
+  }, 400);
+}
+
+// ---------------- тарых (артка / алдыга) ----------------
+function commit(it) {
+  const p = page();
+  (p._undo = p._undo || []).push(p.items.slice());
+  p._redo = [];
+  p.items.push(it);
+  redraw(); save(); syncUi();
+}
+function undo() { const p = page(); if (!p._undo || !p._undo.length) return; (p._redo = p._redo || []).push(p.items); p.items = p._undo.pop(); redraw(); save(); syncUi(); }
+function redo() { const p = page(); if (!p._redo || !p._redo.length) return; p._undo.push(p.items); p.items = p._redo.pop(); redraw(); save(); syncUi(); }
+function clearPage() {
+  const p = page(); if (!p.items.length) return;
+  (p._undo = p._undo || []).push(p.items); p._redo = []; p.items = [];
+  redraw(); save(); syncUi();
+}
+
+// ---------------- чийүү ----------------
+function pos(e) { const r = live.getBoundingClientRect(); return [+((e.clientX - r.left) / U).toFixed(1), +((e.clientY - r.top) / U).toFixed(1)]; }
+const isStroke = t => t === 'pen' || t === 'marker' || t === 'eraser';
+live.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  if (textBox) { commitText(); return; }
+  const p = pos(e);
+  if (pendingImage) { placeImage(p); return; }
+  if (tool === 'text') { e.preventDefault(); openText(p); return; }
+  live.setPointerCapture(e.pointerId);
+  cur = isStroke(tool) ? { type: tool, color: tool === 'eraser' ? null : ink(), size: SIZES[size], pts: [p] }
+    : { type: tool, color: ink(), size: SIZES[size], x1: p[0], y1: p[1], x2: p[0], y2: p[1] };
+  cur._drawn = 0;
+  frame();
+});
+live.addEventListener('pointermove', e => {
+  if (!cur) { if (tool === 'eraser') eraserCursor(pos(e)); return; }
+  const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+  if (isStroke(cur.type)) {
+    for (const ev of (evs.length ? evs : [e])) {
+      const p = pos(ev), l = cur.pts[cur.pts.length - 1];
+      if (Math.hypot(p[0] - l[0], p[1] - l[1]) > .6) cur.pts.push(p);
+    }
+  } else {
+    let [x, y] = pos(e);
+    if (e.shiftKey) {
+      const dx = x - cur.x1, dy = y - cur.y1;
+      if (cur.type === 'line' || cur.type === 'arrow') {
+        const a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * Math.PI / 4, d = Math.hypot(dx, dy);
+        x = cur.x1 + d * Math.cos(a); y = cur.y1 + d * Math.sin(a);
+      } else { const m = Math.max(Math.abs(dx), Math.abs(dy)); x = cur.x1 + Math.sign(dx || 1) * m; y = cur.y1 + Math.sign(dy || 1) * m; }
+    }
+    cur.x2 = +x.toFixed(1); cur.y2 = +y.toFixed(1);
+  }
+  frame();
+  if (cur.type === 'eraser') eraserCursor(pos(e));
+});
+let raf = 0;
+function frame() {
+  if (raf) return;
+  raf = requestAnimationFrame(() => {
+    raf = 0; if (!cur) return;
+    if (cur.type === 'eraser') {
+      // өчүргүч негизги холстун өзүндө дароо иштейт
+      const from = Math.max(0, cur._drawn - 2), seg = cur.pts.slice(from);
+      if (seg.length) { mc.setTransform(dpr * U, 0, 0, dpr * U, 0, 0); drawItem(mc, { ...cur, pts: seg }); }
+      cur._drawn = cur.pts.length;
+    } else drawLive();
+  });
+}
+function finish() {
+  if (!cur) return;
+  const it = cur; cur = null; delete it._drawn;
+  const tiny = !isStroke(it.type) && Math.hypot(it.x2 - it.x1, it.y2 - it.y1) < 3;
+  drawLive();
+  if (!tiny) commit(it); else redraw();
+}
+live.addEventListener('pointerup', finish);
+live.addEventListener('pointercancel', finish);
+live.addEventListener('pointerleave', () => { if (tool === 'eraser' && !cur) drawLive(); });
+function eraserCursor(p) {
+  drawLive();
+  lc.save(); lc.strokeStyle = BGS[bgOf()].ink; lc.globalAlpha = .7; lc.lineWidth = 1.2 / U;
+  lc.beginPath(); lc.arc(p[0], p[1], SIZES[size] * 2.5, 0, Math.PI * 2); lc.stroke(); lc.restore();
+}
+
+// ---------------- текст ----------------
+function openText(p) {
+  const t = document.createElement('textarea');
+  t.className = 'btext'; t.rows = 1; t.dataset.x = p[0]; t.dataset.y = p[1]; t.dataset.color = ink(); t.dataset.size = TEXT[size];
+  t.style.left = p[0] * U + 'px'; t.style.top = p[1] * U + 'px';
+  t.style.fontSize = TEXT[size] * U + 'px'; t.style.color = ink();
+  t.placeholder = 'Жазыңыз…';
+  wrap.append(t); textBox = t;
+  const fit = () => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; t.style.width = 'auto'; t.style.width = Math.min(W - p[0] * U - 8, Math.max(120, t.scrollWidth + 12)) + 'px'; };
+  t.addEventListener('input', fit);
+  t.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { t.value = ''; commitText(); }
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); commitText(); }
+  });
+  const born = performance.now();
+  // басуунун өзү фокусту тартып кетсе — кайра кайтарабыз
+  t.addEventListener('blur', () => setTimeout(() => { if (textBox !== t) return; if (performance.now() - born < 400) t.focus(); else commitText(); }, 0));
+  t.focus(); fit();
+}
+function commitText() {
+  const t = textBox; if (!t) return;
+  textBox = null;
+  const text = t.value.replace(/\s+$/, '');
+  if (text) commit({ type: 'text', text, color: t.dataset.color, size: +t.dataset.size, x: +t.dataset.x, y: +t.dataset.y });
+  t.remove();
+}
+
+// ---------------- сүрөт кошуу ----------------
+function loadImage(file) {
+  if (!file || !file.type.startsWith('image/')) return;
+  const url = URL.createObjectURL(file), im = new Image();
+  im.onload = () => {
+    const k = Math.min(1, 1400 / Math.max(im.naturalWidth, im.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(url);
+    pendingImage = { src: c.toDataURL('image/jpeg', .85), ratio: c.height / c.width };
+    hint('Сүрөттү коё турган жерди басыңыз · Esc — жокко чыгаруу');
+  };
+  im.onerror = () => { URL.revokeObjectURL(url); hint('Бул сүрөттү ачуу мүмкүн болгон жок', 2500); };
+  im.src = url;
+}
+function placeImage(p) {
+  if (!H) resize();
+  const maxW = 560, maxH = Math.max(200, (H / U || 560) * .6);
+  let w = maxW, h = w * pendingImage.ratio;
+  if (h > maxH) { h = maxH; w = h / pendingImage.ratio; }
+  const bx = Math.min(Math.max(0, p[0] - w / 2), 1000 - w), by = Math.min(Math.max(0, p[1] - h / 2), Math.max(0, H / U - h));
+  const it = { type: 'image', src: pendingImage.src, x: +bx.toFixed(1), y: +by.toFixed(1), w: +w.toFixed(1), h: +h.toFixed(1) };
+  pendingImage = null; hint('');
+  commit(it);
+}
+$('#file').addEventListener('change', e => { loadImage(e.target.files[0]); e.target.value = ''; });
+addEventListener('paste', e => {
+  if (textBox) return;
+  const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/'));
+  if (f) { e.preventDefault(); loadImage(f); }
+});
+wrap.addEventListener('dragover', e => e.preventDefault());
+wrap.addEventListener('drop', e => { e.preventDefault(); loadImage(e.dataTransfer.files[0]); });
+let hintT = 0;
+function hint(text, ms) {
+  clearTimeout(hintT);
+  $('#hint').textContent = text; $('#hint').hidden = !text;
+  if (ms) hintT = setTimeout(() => { $('#hint').hidden = true; }, ms);
+}
+
+// ---------------- PNG ----------------
+function drawPattern(c, w, h, cell, color) {
+  c.save(); c.strokeStyle = c.fillStyle = color; c.lineWidth = 1;
+  const pat = patOf();
+  if (pat === 'grid' || pat === 'lines') {
+    c.beginPath();
+    for (let y = cell; y < h; y += cell) { c.moveTo(0, y + .5); c.lineTo(w, y + .5); }
+    if (pat === 'grid') for (let x = cell; x < w; x += cell) { c.moveTo(x + .5, 0); c.lineTo(x + .5, h); }
+    c.stroke();
+  }
+  if (pat === 'dots') for (let y = cell / 2; y < h; y += cell) for (let x = cell / 2; x < w; x += cell) { c.beginPath(); c.arc(x, y, 1.6, 0, Math.PI * 2); c.fill(); }
+  c.restore();
+}
+function exportPng() {
+  if (!W || !H) resize();
+  if (!W || !H) return;
+  const outW = 1920, k = outW / 1000, outH = Math.round(H / U * k);
+  const out = document.createElement('canvas'); out.width = outW; out.height = outH;
+  const o = out.getContext('2d');
+  o.fillStyle = BGS[bgOf()].c; o.fillRect(0, 0, outW, outH);
+  drawPattern(o, outW, outH, CELL * k, BGS[bgOf()].line);
+  // өчүргүч фонду тешпесин — чиймени өзүнчө холстко тартабыз
+  const layer = document.createElement('canvas'); layer.width = outW; layer.height = outH;
+  const l = layer.getContext('2d'); l.setTransform(k, 0, 0, k, 0, 0);
+  for (const it of page().items) drawItem(l, it);
+  o.drawImage(layer, 0, 0);
+  const a = document.createElement('a');
+  a.href = out.toDataURL('image/png');
+  a.download = `доска-${doc.cur + 1}-барак.png`; a.click();
+}
+
+// ---------------- панель ----------------
+$('#colorsG').innerHTML = `<button data-color="auto" class="sw auto" title="Тактанын негизги түсү"></button>` +
+  COLORS.map((c, i) => `<button data-color="${i}" class="sw" style="--c:${c}" title="${c}"></button>`).join('');
+function syncUi() {
+  document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === tool));
+  document.querySelectorAll('[data-size]').forEach(b => b.classList.toggle('on', +b.dataset.size === size));
+  document.querySelectorAll('[data-color]').forEach(b => b.classList.toggle('on', b.dataset.color === (colorIdx === null ? 'auto' : String(colorIdx))));
+  $('.sw.auto').style.setProperty('--c', BGS[bgOf()].ink);
+  $('#colorsG').classList.toggle('dim', tool === 'eraser');
+  $('#pageNo').textContent = `${doc.cur + 1} / ${doc.pages.length}`;
+  const p = page();
+  $('[data-act=undo]').disabled = !(p._undo && p._undo.length);
+  $('[data-act=redo]').disabled = !(p._redo && p._redo.length);
+  $('[data-act=prev]').disabled = doc.cur === 0;
+  $('[data-act=next]').disabled = doc.cur === doc.pages.length - 1;
+  $('[data-act=delpage]').disabled = doc.pages.length === 1;
+  $('#bg').value = bgOf(); $('#pattern').value = patOf();
+  wrap.dataset.bg = bgOf(); wrap.dataset.pattern = patOf();
+  wrap.style.setProperty('--gl', BGS[bgOf()].line);
+  wrap.dataset.tool = tool;
+}
+function setTool(t) { if (textBox) commitText(); tool = t; drawLive(); syncUi(); }
+function goPage(i) {
+  if (textBox) commitText();
+  doc.cur = Math.max(0, Math.min(doc.pages.length - 1, i));
+  redraw(); save(); syncUi();
+}
+document.querySelectorAll('.btools').forEach(el => el.addEventListener('click', onToolbar));
+function onToolbar(e) {
+  const b = e.target.closest('button'); if (!b || b.disabled) return;
+  if (b.dataset.tool) return setTool(b.dataset.tool);
+  if (b.dataset.size) { size = +b.dataset.size; return syncUi(); }
+  if (b.dataset.color) { colorIdx = b.dataset.color === 'auto' ? null : +b.dataset.color; if (tool === 'eraser') tool = 'pen'; return syncUi(); }
+  switch (b.dataset.act) {
+    case 'undo': undo(); break;
+    case 'redo': redo(); break;
+    case 'image': $('#file').click(); break;
+    case 'clear': if (page().items.length && confirm('Ушул барактагынын баары өчүрүлсүнбү? (Артка баскычы менен кайтарса болот)')) clearPage(); break;
+    case 'prev': goPage(doc.cur - 1); break;
+    case 'next': goPage(doc.cur + 1); break;
+    case 'add': doc.pages.splice(doc.cur + 1, 0, { bg: bgOf(), pattern: patOf(), items: [] }); goPage(doc.cur + 1); break;
+    case 'delpage':
+      if (doc.pages.length > 1 && (!page().items.length || confirm(`${doc.cur + 1}-барак өчүрүлсүнбү? Аны кайтаруу мүмкүн эмес.`))) {
+        doc.pages.splice(doc.cur, 1); goPage(Math.min(doc.cur, doc.pages.length - 1));
+      }
+      break;
+    case 'png': exportPng(); break;
+  }
+}
+$('#bg').addEventListener('change', e => { page().bg = e.target.value; redraw(); syncUi(); save(); });
+$('#pattern').addEventListener('change', e => { page().pattern = e.target.value; syncUi(); save(); });
+
+const KEYS = { p: 'pen', з: 'pen', m: 'marker', ь: 'marker', e: 'eraser', у: 'eraser', t: 'text', е: 'text', l: 'line', д: 'line', a: 'arrow', ф: 'arrow', r: 'rect', к: 'rect', o: 'ellipse', щ: 'ellipse' };
+addEventListener('keydown', e => {
+  if (e.target.matches('input, textarea, select')) return;
+  const k = e.key.toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyZ')) { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.code === 'KeyY') { e.preventDefault(); redo(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'Escape' && pendingImage) { pendingImage = null; hint(''); return; }
+  if (KEYS[k]) return setTool(KEYS[k]);
+  if (['1', '2', '3'].includes(e.key)) { size = +e.key - 1; syncUi(); }
+  if (e.key === 'PageDown') { e.preventDefault(); goPage(doc.cur + 1); }
+  if (e.key === 'PageUp') { e.preventDefault(); goPage(doc.cur - 1); }
+});
+syncUi();
+document.fonts && document.fonts.ready.then(redraw);
+</script>
+</body>
+</html>

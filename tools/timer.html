@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="ky">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1E1E9C">
+<title>Таймер — Билесиңби?</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,700;0,900;1,700;1,900&family=Inter:wght@400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="/style.css">
+<script src="/tools/tools.js"></script>
+</head>
+<body class="tool-page">
+<header class="top tool-top">
+  <a class="logo" href="/"><span class="mark">Б?</span><span class="hide-sm">Билесиң<em>би?</em></span></a>
+  <span class="crumb">Таймер</span>
+  <div class="grow"></div>
+  <button class="ghost small" data-sound></button>
+  <button class="ghost small" data-fullscreen></button>
+</header>
+
+<main class="tool-main timer-main">
+  <div class="seg-tabs" role="tablist">
+    <button class="seg on" data-mode="timer" role="tab">Таймер</button>
+    <button class="seg" data-mode="watch" role="tab">Секундомер</button>
+  </div>
+
+  <div class="tface" id="face">
+    <svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="90" class="tring-bg"/><circle cx="100" cy="100" r="90" class="tring" id="ring"/></svg>
+    <div class="tdigits" id="digits" aria-live="off">05:00</div>
+    <div class="tlabel" id="label">Даяр</div>
+  </div>
+
+  <div class="tcontrols">
+    <button class="ghost big" id="minus" title="1 мүнөт азайтуу">−1 мүн</button>
+    <button class="primary big" id="go">▶ Баштоо</button>
+    <button class="ghost big" id="plus" title="1 мүнөт кошуу">+1 мүн</button>
+    <button class="ghost big" id="reset" title="Кайра баштоо (R)">↺</button>
+  </div>
+
+  <div class="tpresets" id="presets">
+    <span class="muted small">Тез тандоо:</span>
+    <button class="seg" data-sec="30">30 сек</button>
+    <button class="seg" data-sec="60">1 мүн</button>
+    <button class="seg" data-sec="120">2 мүн</button>
+    <button class="seg" data-sec="180">3 мүн</button>
+    <button class="seg" data-sec="300">5 мүн</button>
+    <button class="seg" data-sec="600">10 мүн</button>
+    <button class="seg" data-sec="900">15 мүн</button>
+    <button class="seg" data-sec="1200">20 мүн</button>
+    <span class="tcustom"><input id="cm" type="number" min="0" max="180" value="5" aria-label="Мүнөт">:<input id="cs" type="number" min="0" max="59" value="0" aria-label="Секунд"><button class="ghost small" id="setc">Коюу</button></span>
+  </div>
+  <ol class="laps" id="laps"></ol>
+  <p class="muted small center keys">Боштук — баштоо / токтотуу · R — кайра · F — толук экран</p>
+</main>
+
+<div class="tdone" id="done" hidden><div><div class="tdone-emoji">⏰</div><b>Убакыт бүттү!</b><button class="primary big" id="ok">Жабуу</button></div></div>
+
+<script>
+const { $, play } = Tools;
+const RING = 2 * Math.PI * 90;
+const ring = $('#ring'), digits = $('#digits'), label = $('#label'), goBtn = $('#go'), face = $('#face');
+ring.style.strokeDasharray = RING;
+
+let mode = 'timer';
+let total = 300;            // таймердин узактыгы, сек
+try { total = Math.max(5, +localStorage.getItem('bilesinbi.timer') || 300); } catch {}
+let left = total * 1000;    // калган мс
+let running = false, endAt = 0, startAt = 0, elapsed = 0, lastSec = null, laps = [];
+
+const pad = n => String(n).padStart(2, '0');
+function fmt(ms, tenths) {
+  const t = Math.max(0, ms), s = tenths ? Math.floor(t / 1000) : Math.ceil(t / 1000);
+  const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, sec = s % 60;
+  const base = (h ? h + ':' + pad(m) : pad(m)) + ':' + pad(sec);
+  return tenths ? base + '<small>.' + Math.floor(t % 1000 / 100) + '</small>' : base;
+}
+function draw() {
+  if (mode === 'timer') {
+    const ms = running ? endAt - performance.now() : left;
+    digits.innerHTML = fmt(ms);
+    ring.style.strokeDashoffset = RING * (1 - Math.max(0, ms) / (total * 1000));
+    const sec = Math.ceil(ms / 1000);
+    face.classList.toggle('warn', running && sec <= 10 && sec > 0);
+    if (running && sec !== lastSec) {
+      if (sec <= 10 && sec > 0) play(sec <= 3 ? 'pip' : 'tick');
+      lastSec = sec;
+    }
+    if (running && ms <= 0) finish();
+  } else {
+    const ms = running ? elapsed + performance.now() - startAt : elapsed;
+    digits.innerHTML = fmt(ms, true);
+    ring.style.strokeDashoffset = RING * (1 - (ms / 60000) % 1);
+  }
+  digits.classList.toggle('long', digits.textContent.length > 6);
+}
+function loop() { draw(); if (running) requestAnimationFrame(loop); }
+
+function setTotal(sec) {
+  if (running && mode === 'timer') return;
+  total = Math.min(3 * 3600, Math.max(5, Math.round(sec)));
+  left = total * 1000;
+  try { localStorage.setItem('bilesinbi.timer', total); } catch {}
+  $('#cm').value = Math.floor(total / 60); $('#cs').value = total % 60;
+  label.textContent = 'Даяр'; face.classList.remove('warn', 'over');
+  draw(); syncPresets();
+}
+function syncPresets() {
+  document.querySelectorAll('[data-sec]').forEach(b => b.classList.toggle('on', +b.dataset.sec === total));
+}
+function start() {
+  if (mode === 'timer') {
+    if (left <= 0) left = total * 1000;
+    endAt = performance.now() + left; lastSec = null;
+  } else startAt = performance.now();
+  running = true; label.textContent = mode === 'timer' ? 'Жүрүп жатат' : 'Эсептеп жатат';
+  goBtn.textContent = '⏸ Токтотуу'; face.classList.add('run');
+  requestAnimationFrame(loop);
+}
+function pause() {
+  if (!running) return;
+  if (mode === 'timer') left = Math.max(0, endAt - performance.now());
+  else elapsed += performance.now() - startAt;
+  running = false; label.textContent = 'Тыныгуу';
+  goBtn.textContent = '▶ Улантуу'; face.classList.remove('run');
+  draw();
+}
+function reset() {
+  running = false; face.classList.remove('run', 'warn', 'over');
+  goBtn.textContent = '▶ Баштоо'; label.textContent = 'Даяр';
+  if (mode === 'timer') left = total * 1000; else { elapsed = 0; laps = []; drawLaps(); }
+  draw();
+}
+function finish() {
+  running = false; left = 0;
+  face.classList.remove('run', 'warn'); face.classList.add('over');
+  goBtn.textContent = '▶ Баштоо'; label.textContent = 'Бүттү';
+  ring.style.strokeDashoffset = RING;
+  play('alarm');
+  $('#done').hidden = false; $('#ok').focus();
+}
+function drawLaps() {
+  $('#laps').innerHTML = laps.map((t, i) => `<li><span>${i + 1}-айлам</span><b>${fmt(t, true)}</b><span class="muted">+${fmt(t - (laps[i - 1] || 0), true)}</span></li>`).reverse().join('');
+}
+
+goBtn.addEventListener('click', () => running ? pause() : start());
+$('#reset').addEventListener('click', () => {
+  if (mode === 'watch' && running) { laps.push(elapsed + performance.now() - startAt); drawLaps(); return; }
+  reset();
+});
+$('#plus').addEventListener('click', () => {
+  if (mode !== 'timer') return;
+  if (running) { endAt += 60000; total += 60; } else setTotal(total + 60 - (total * 1000 - left) / 1000);
+  draw();
+});
+$('#minus').addEventListener('click', () => {
+  if (mode !== 'timer') return;
+  if (running) { endAt = Math.max(performance.now() + 1000, endAt - 60000); total = Math.max(60, total - 60); } else setTotal(Math.max(5, left / 1000 - 60));
+  draw();
+});
+$('#presets').addEventListener('click', e => { const b = e.target.closest('[data-sec]'); if (b) { reset(); setTotal(+b.dataset.sec); } });
+$('#setc').addEventListener('click', () => { reset(); setTotal((+$('#cm').value || 0) * 60 + (+$('#cs').value || 0)); });
+$('#ok').addEventListener('click', () => { $('#done').hidden = true; reset(); });
+$('#done').addEventListener('click', e => { if (e.target.id === 'done') { $('#done').hidden = true; reset(); } });
+
+document.querySelector('.seg-tabs').addEventListener('click', e => {
+  const b = e.target.closest('[data-mode]'); if (!b || b.dataset.mode === mode) return;
+  running = false; mode = b.dataset.mode;
+  document.querySelectorAll('[data-mode]').forEach(x => x.classList.toggle('on', x === b));
+  document.body.classList.toggle('watch', mode === 'watch');
+  $('#reset').textContent = '↺'; reset();
+});
+// секундомер жүрүп турганда ↺ «айлам» болот
+setInterval(() => { $('#reset').textContent = mode === 'watch' && running ? '⚑ Айлам' : '↺'; }, 200);
+
+addEventListener('keydown', e => {
+  if (e.target.matches('input, textarea')) return;
+  if (e.code === 'Space') { e.preventDefault(); document.activeElement.blur(); if (!$('#done').hidden) $('#ok').click(); else goBtn.click(); }
+  if (e.key === 'r' || e.key === 'R' || e.key === 'к' || e.key === 'К') $('#reset').click();
+  if (e.key === 'f' || e.key === 'F' || e.key === 'а' || e.key === 'А') document.querySelector('[data-fullscreen]').click();
+  if (e.key === 'Escape' && !$('#done').hidden) $('#ok').click();
+});
+document.title = 'Таймер — Билесиңби?';
+setTotal(total);
+</script>
+</body>
+</html>

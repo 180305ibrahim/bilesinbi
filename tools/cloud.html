@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="ky">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1E1E9C">
+<title>Сөз булуту — Билесиңби?</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,700;0,900;1,700;1,900&family=Inter:wght@400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="/style.css">
+<script src="/live.js"></script>
+<script src="/qr.js"></script>
+<script src="/tools/tools.js"></script>
+</head>
+<body class="tool-page cloud-page">
+<header class="top tool-top">
+  <a class="logo" href="/"><span class="mark">Б?</span><span class="hide-sm">Билесиң<em>би?</em></span></a>
+  <span class="crumb">Сөз булуту</span>
+  <div class="grow"></div>
+  <button class="ghost small" data-fullscreen></button>
+</header>
+
+<main class="tool-main" id="app"></main>
+<div class="qr-overlay" id="qrBig" hidden></div>
+
+<script>
+const { $, esc, play } = Tools;
+const $app = $('#app'), $qr = $('#qrBig');
+const SKEY = 'bilesinbi.cloud';
+const IDEAS = [
+  'Бүгүнкү сабак бир сөз менен кандай болду?',
+  'Бул тема боюнча эмнени мурдатан билесиң?',
+  '«Кыргызстан» деген сөздөн эмне эске түшөт?',
+  'Сабактан кийин кандай сезимде калдың?',
+  'Бүгүн эмне кыйын болду?',
+];
+const DARK_PAL = ['#FFC83D', '#FCFAFF', '#B8B9F2', '#5EE6B0', '#FF8F6B', '#7FB2FF', '#FFD9A0'];
+let session = null, es = null, state = null, unloading = false;
+try { session = JSON.parse(sessionStorage.getItem(SKEY)); } catch {}
+addEventListener('beforeunload', () => { unloading = true; setTimeout(() => { unloading = false; }, 2000); });
+
+async function api(path, body) {
+  const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || 'Сервер катасы');
+  return d;
+}
+const act = (action, extra = {}) => api('/api/cloud/host', { pin: session.pin, hostKey: session.hostKey, action, ...extra }).catch(e => alert(e.message));
+
+// ---------------- даярдоо ----------------
+function renderSetup(prefill = '') {
+  $app.innerHTML = `<form class="cloud-setup" id="setup" novalidate>
+      <div class="eyebrow">Сөз булуту</div>
+      <h1>Окуучулар жазат — экранда <em>булут</em> пайда болот</h1>
+      <p class="muted">Суроо бериңиз. Окуучулар телефондон бир-эки сөз менен жооп беришет. Көп жазылган сөз чоңураак көрүнөт.</p>
+      <label class="fld">Суроо<textarea id="q" rows="2" maxlength="160" placeholder="Мисалы: Бүгүнкү сабак бир сөз менен кандай болду?">${esc(prefill)}</textarea></label>
+      <div class="ideas">${IDEAS.map(i => `<button type="button" class="idea">${esc(i)}</button>`).join('')}</div>
+      <label class="fld inline">Ар бир окуучу жөнөтө алат:
+        <select id="maxPer"><option value="1">1 жооп</option><option value="2">2 жооп</option><option value="3" selected>3 жооп</option><option value="5">5 жооп</option></select></label>
+      <div class="err" id="err"></div>
+      <button class="primary big">Баштоо ▶</button>
+    </form>`;
+  $('#q').focus();
+}
+$app.addEventListener('click', e => {
+  const i = e.target.closest('.idea'); if (i) { $('#q').value = i.textContent; $('#q').focus(); }
+});
+$app.addEventListener('submit', async e => {
+  if (e.target.id !== 'setup') return;
+  e.preventDefault();
+  const question = $('#q').value.trim();
+  if (!question) { $('#err').textContent = 'Суроону жазыңыз'; return; }
+  try {
+    session = await api('/api/cloud/new', { question, maxPer: +$('#maxPer').value });
+    sessionStorage.setItem(SKEY, JSON.stringify(session));
+    connect();
+  } catch (err) { $('#err').textContent = err.message; }
+});
+
+// ---------------- жандуу булут ----------------
+function connect() {
+  $app.innerHTML = '<p class="center muted">Туташууда…</p>';
+  es = new LiveSource(`/api/cloud/events?pin=${session.pin}&host=${encodeURIComponent(session.hostKey)}`);
+  es.onmessage = e => { const prev = state; state = JSON.parse(e.data); render(prev); };
+  es.onerror = () => {
+    if (es.readyState === EventSource.CLOSED && !unloading) { leave(); renderSetup(); }
+  };
+}
+function leave() {
+  if (es) es.close();
+  es = null; session = null; state = null; $qr.hidden = true;
+  sessionStorage.removeItem(SKEY);
+}
+function joinAddr(s) {
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  return local && s.lan.length ? `${s.lan[0]}:${s.port}` : location.host;
+}
+const joinUrl = s => `${location.protocol}//${joinAddr(s)}/word?pin=${s.pin}`;
+const pinFmt = p => p.slice(0, 3) + ' ' + p.slice(3);
+
+function render(prev) {
+  const s = state;
+  if (!$('#cloud')) {
+    $app.innerHTML = `<section class="cloud-live">
+      <div class="cloud-head">
+        <div class="cloud-q"><div class="eyebrow">Суроо</div><h1 id="cq"></h1></div>
+        <button class="cloud-join" data-act="qr" title="Чоңойтуу">
+          <span class="cj-qr" id="cjqr"></span>
+          <span class="cj-text"><span class="cj-step">Скандаңыз же ачыңыз</span><b id="cjurl"></b>
+            <span class="cj-step">PIN</span><span class="cj-pin" id="cjpin"></span></span>
+        </button>
+      </div>
+      <div class="cloud-box"><div class="cloud" id="cloud"></div><div class="cloud-empty" id="empty">
+        <div class="ce-ic">💬</div><b>Жооптор күтүлүүдө…</b><span class="muted">Окуучулар телефондон QR же PIN менен кирип, жооп жазышат</span></div>
+        <div class="cloud-closed" id="closed" hidden>⏸ Кабыл алуу токтотулду</div></div>
+      <div class="cloud-bar">
+        <span class="pill">👥 <b id="cpeople">0</b> окуучу</span>
+        <span class="pill">💬 <b id="ctotal">0</b> жооп</span>
+        <div class="grow"></div>
+        <button class="ghost small" data-act="toggle" id="btoggle"></button>
+        <button class="ghost small" data-act="hidden" id="bhidden" hidden></button>
+        <button class="ghost small" data-act="png">⬇ Сүрөт</button>
+        <button class="ghost small" data-act="clear">Тазалоо</button>
+        <button class="ghost small" data-act="newq">Жаңы суроо</button>
+        <button class="ghost small" data-act="qr">QR</button>
+        <button class="ghost small danger" data-act="end">Бүтүрүү</button>
+      </div>
+      <p class="muted small center">Ылайыксыз сөздү жашыруу үчүн аны басыңыз.</p>
+    </section>`;
+  }
+  if (!prev || prev.pin !== s.pin) {
+    $('#cjqr').innerHTML = QR.svg(joinUrl(s), { dark: '#1E1E9C', light: '#FCFAFF' });
+    $('#cjurl').textContent = joinAddr(s);
+    $('#cjpin').textContent = pinFmt(s.pin);
+  }
+  $('#cq').textContent = s.question;
+  $('#cpeople').textContent = s.people;
+  $('#ctotal').textContent = s.total;
+  $('#btoggle').textContent = s.open ? '⏸ Кабыл алууну токтотуу' : '▶ Кабыл алууну улантуу';
+  $('#closed').hidden = s.open;
+  $('#bhidden').hidden = !s.hidden.length;
+  $('#bhidden').textContent = `Жашырылгандар (${s.hidden.length})`;
+  $('#empty').hidden = s.words.length > 0;
+  if (prev && s.total > prev.total) play('pip');
+  if (!$qr.hidden) showQr();
+  layout();
+}
+
+// ---------------- жайгаштыруу (спираль боюнча, кагылышпай) ----------------
+const measure = document.createElement('canvas').getContext('2d');
+const FONT = '"Montserrat", "Arial Black", sans-serif';
+const hash = s => { let h = 0; for (const ch of s) h = (h * 31 + ch.codePointAt(0)) >>> 0; return h; };
+let placed = [];
+function computeLayout(words, W, H) {
+  const list = [...words].sort((a, b) => b.n - a.n || a.k.localeCompare(b.k));
+  const max = list.length ? list[0].n : 1;
+  let maxF = Math.min(H * 0.24, W * 0.13, 150);
+  // көп сөз болсо — баштапкы чоңдукту кичирейтүү
+  maxF *= Math.max(0.45, 1 - list.length / 90);
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const minF = Math.max(15, maxF * 0.26), out = [], rects = [];
+    let ok = true;
+    for (const [i, w] of list.entries()) {
+      const f = max === 1 ? (list.length === 1 ? maxF : minF + (maxF - minF) * 0.35) : minF + (maxF - minF) * Math.sqrt((w.n - 1) / (max - 1));
+      measure.font = `900 ${f}px ${FONT}`;
+      const tw = measure.measureText(w.text).width, th = f * 1.02, pad = f * 0.12;
+      const bw = tw + pad * 2, bh = th + pad;
+      if (bw > W) { ok = false; break; }
+      let spot = null;
+      const start = (hash(w.k) % 628) / 100;
+      for (let t = 0; t < 600; t += 0.35) {
+        const r = t * Math.max(2, f * 0.09);
+        const x = W / 2 + r * Math.cos(t + start) * 1.6 - bw / 2;
+        const y = H / 2 + r * Math.sin(t + start) * 0.9 - bh / 2;
+        if (x < 0 || y < 0 || x + bw > W || y + bh > H) { if (r > Math.max(W, H)) break; continue; }
+        if (rects.every(q => x + bw <= q.x || q.x + q.w <= x || y + bh <= q.y || q.y + q.h <= y)) { spot = { x, y }; break; }
+      }
+      if (!spot) { ok = false; break; }
+      rects.push({ x: spot.x, y: spot.y, w: bw, h: bh });
+      out.push({ ...w, f, x: spot.x + pad, y: spot.y + pad / 2, w: tw, ci: i === 0 ? 0 : 1 + hash(w.k) % (DARK_PAL.length - 1) });
+    }
+    if (ok) return out;
+    maxF *= 0.85;
+  }
+  return [];
+}
+function layout() {
+  const box = $('#cloud'); if (!box || !state) return;
+  const W = box.clientWidth, H = box.clientHeight;
+  placed = computeLayout(state.words, W, H);
+  const seen = new Set();
+  for (const p of placed) {
+    seen.add(p.k);
+    let el = box.querySelector(`[data-k="${CSS.escape(p.k)}"]`);
+    const fresh = !el;
+    if (fresh) { el = document.createElement('button'); el.className = 'cw'; el.dataset.k = p.k; el.title = 'Жашыруу'; box.append(el); }
+    el.textContent = p.text;
+    el.style.fontSize = p.f + 'px';
+    el.style.color = DARK_PAL[p.ci];
+    el.style.transform = `translate(${p.x}px, ${p.y}px)`;
+    el.dataset.n = p.n;
+    if (fresh) { el.classList.add('pop'); setTimeout(() => el.classList.remove('pop'), 700); }
+  }
+  box.querySelectorAll('.cw').forEach(el => { if (!seen.has(el.dataset.k)) el.remove(); });
+}
+addEventListener('resize', () => { clearTimeout(layout.t); layout.t = setTimeout(layout, 120); });
+
+function showQr() {
+  const s = state;
+  $qr.innerHTML = `<div class="qr-big-card">${QR.svg(joinUrl(s), { dark: '#1E1E9C', light: '#FCFAFF' })}
+    <div><div class="step">Скандаңыз же ачыңыз</div><div class="url">${esc(joinAddr(s))}</div>
+    <div class="step">PIN код</div><div class="pin">${pinFmt(s.pin)}</div>
+    <div class="qr-count">Катышуучулар: <b>${s.people}</b></div>
+    <p class="muted small">Жабуу үчүн каалаган жерди басыңыз</p></div></div>`;
+  $qr.hidden = false;
+}
+$qr.addEventListener('click', () => { $qr.hidden = true; });
+addEventListener('keydown', e => { if (e.key === 'Escape') $qr.hidden = true; });
+
+function exportPng() {
+  const box = $('#cloud'), W = box.clientWidth, H = box.clientHeight, top = 120, d = 2;
+  const c = document.createElement('canvas'); c.width = W * d; c.height = (H + top + 60) * d;
+  const x = c.getContext('2d'); x.scale(d, d);
+  x.fillStyle = '#1E1E9C'; x.fillRect(0, 0, W, H + top + 60);
+  x.fillStyle = '#FFC83D'; x.font = `600 14px "JetBrains Mono", monospace`; x.fillText('СУРОО', 30, 44);
+  x.fillStyle = '#FCFAFF'; x.font = `900 italic 30px ${FONT}`;
+  let q = state.question; while (x.measureText(q).width > W - 60 && q.length > 5) q = q.slice(0, -2) + '…';
+  x.fillText(q, 30, 84);
+  x.textBaseline = 'top';
+  for (const p of placed) { x.fillStyle = DARK_PAL[p.ci]; x.font = `900 ${p.f}px ${FONT}`; x.fillText(p.text, p.x, top + p.y); }
+  x.textBaseline = 'alphabetic'; x.fillStyle = '#B8B9F2'; x.font = '500 14px Inter, sans-serif';
+  x.fillText(`Билесиңби? · сөз булуту · ${state.people} окуучу, ${state.total} жооп · ${new Date().toLocaleDateString('ru-RU')}`, 30, H + top + 36);
+  const a = document.createElement('a');
+  a.href = c.toDataURL('image/png'); a.download = 'сөз-булуту.png'; a.click();
+}
+
+$app.addEventListener('click', e => {
+  const w = e.target.closest('.cw');
+  if (w) { if (confirm(`«${w.textContent}» сөзүн экрандан жашырасызбы?`)) act('hide', { k: w.dataset.k }); return; }
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  switch (b.dataset.act) {
+    case 'qr': showQr(); break;
+    case 'toggle': act(state.open ? 'close' : 'open'); break;
+    case 'clear': if (confirm('Бардык жоопторду өчүрүп, кайра баштайсызбы?')) act('clear'); break;
+    case 'png': exportPng(); break;
+    case 'newq': {
+      const q = prompt('Жаңы суроо (мурунку жооптор өчөт):', '');
+      if (q && q.trim()) act('question', { question: q.trim() });
+      break;
+    }
+    case 'hidden': {
+      const list = state.hidden.map((h, i) => `${i + 1}. ${h.text} (${h.n})`).join('\n');
+      const n = prompt(`Жашырылган сөздөр:\n${list}\n\nКайра көрсөтүү үчүн номерин жазыңыз:`, '');
+      const h = state.hidden[+n - 1]; if (h) act('show', { k: h.k });
+      break;
+    }
+    case 'end':
+      if (confirm('Сөз булутун бүтүрөсүзбү? Окуучулар мындан ары жооп жөнөтө алышпайт.')) {
+        act('end'); const q = state.question; leave(); renderSetup(q);
+      }
+      break;
+  }
+});
+
+if (session) connect(); else renderSetup();
+</script>
+</body>
+</html>
