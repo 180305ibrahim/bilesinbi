@@ -9,6 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,700;0,900;1,700;1,900&family=Inter:wght@400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
 <link rel="stylesheet" href="/style.css">
+<script src="/i18n-ru.js"></script>
+<script src="/i18n.js"></script>
 <script src="/live.js"></script>
 </head>
 <body>
@@ -64,14 +66,36 @@ const SAMPLE = {
   ],
 };
 
+const SAMPLE_RU = {
+  id: 'sample-ru', title: 'Разминка: общие знания', questions: [
+    { type: 'poll', text: 'Какое у тебя сегодня настроение?', options: ['Отличное 😀', 'Хорошее 🙂', 'Так себе 😐', 'Хочу спать 😴'], correct: -1, time: 15 },
+    { text: 'Сколько будет 7 × 8?', options: ['54', '56', '64', '48'], correct: 1, time: 20, explain: '7 × 8 = 56. Легко запомнить: 5, 6, 7, 8 → 56 = 7 × 8.' },
+    { text: 'Какой город — столица Кыргызстана?', options: ['Ош', 'Бишкек', 'Каракол', 'Нарын'], correct: 1, time: 15 },
+    { text: 'Какая планета ближе всех к Солнцу?', options: ['Венера', 'Меркурий', 'Марс', 'Земля'], correct: 1, time: 20 },
+    { text: 'H₂O — формула чего?', options: ['соли', 'воды', 'кислорода', 'водорода'], correct: 1, time: 15 },
+    { text: 'Какая вершина самая высокая в Кыргызстане?', options: ['Пик Ленина', 'Пик Победы', 'Хан-Тенгри', 'Эверест'], correct: 1, time: 20, explain: 'Пик Победы — 7439 м, высшая точка Тянь-Шаня. Эверест находится в Непале.' },
+    { type: 'tf', text: 'Земля делает полный оборот вокруг Солнца примерно за год.', options: ['Верно', 'Неверно'], correct: 0, time: 10 },
+    { type: 'text', text: 'Как звали жену Манаса в эпосе «Манас»?', options: [], accept: ['Каныкей'], correct: -1, time: 30 },
+  ],
+};
+
 let quizzes;
 try { quizzes = JSON.parse(localStorage.getItem(KEY)); } catch {}
+if (!Array.isArray(quizzes) && I18N.lang === 'ru') { quizzes = [clone(SAMPLE_RU)]; try { localStorage.setItem('bilesinbi.sampleRu', '1'); } catch {} }
 if (!Array.isArray(quizzes)) quizzes = [clone(SAMPLE)];
 // эски орусча мисалды кыргызчасына алмаштыруу
 quizzes = quizzes.map(q => q.id === 'sample' && q.title === 'Разминка: общие знания' ? clone(SAMPLE) : q)
   .map(q => ({ ...q, questions: q.questions.map(fixQ) }));
 save();
 function save() { localStorage.setItem(KEY, JSON.stringify(quizzes)); }
+// орусча режимде орусча мисал викторина бир жолу кошулат
+function addRuSample() {
+  try { if (I18N.lang !== 'ru' || localStorage.getItem('bilesinbi.sampleRu')) return; localStorage.setItem('bilesinbi.sampleRu', '1'); } catch { return; }
+  if (quizzes.some(q => q.id === 'sample-ru')) return;
+  quizzes.unshift(clone(SAMPLE_RU)); save();
+  if (view === 'list' && !session) renderList();
+}
+addEventListener('langchange', addRuSample);
 
 let view = 'list', draft = null, dirty = false, addMenu = false;
 let session = null, es = null, state = null, localEnd = 0, lastKey = '', lastCount = 0;
@@ -270,7 +294,7 @@ function joinAddr(s) {
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   return local && s.lan.length ? `${s.lan[0]}:${s.port}` : location.host;
 }
-const joinUrl = s => `${location.protocol}//${joinAddr(s)}/play?pin=${s.pin}`;
+const joinUrl = s => `${location.protocol}//${joinAddr(s)}/play?pin=${s.pin}${I18N.lang === 'ru' ? '&lang=ru' : ''}`;
 
 // QR чоң экранда (проектор үчүн)
 const $qrBig = document.createElement('div');
@@ -426,12 +450,12 @@ setInterval(tick, 200);
 
 function csv() {
   const s = state, cell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const team = s.teamCount ? ['Команда'] : [];
-  const head = ['Орун', 'Аты', ...team, 'Упай', 'Туура', ...s.results.questions.map((q, i) => `С${i + 1}: ${q.text} ${q.type === 'poll' ? '(сурамжылоо)' : `(туурасы: ${q.correct})`}`)];
+  const team = s.teamCount ? [T('Команда')] : [];
+  const head = [T('Орун'), T('Аты'), ...team, T('Упай'), T('Туура'), ...s.results.questions.map((q, i) => `${T('С')}${i + 1}: ${q.text} ${q.type === 'poll' ? T('(сурамжылоо)') : T(`(туурасы: ${q.correct})`)}`)];
   const rows = s.results.players.map((p, i) => [i + 1, p.name, ...(s.teamCount ? [p.team >= 0 ? s.teamDefs[p.team].name : '—'] : []), p.score, p.history.filter(h => h && h.correct === true).length,
-    ...s.results.questions.map((_, j) => { const h = p.history[j]; return !h ? '—' : h.answer === null ? 'жооп жок' : h.correct === null ? h.answer : `${h.correct ? '✓' : '✗'} ${h.answer}`; })]);
+    ...s.results.questions.map((_, j) => { const h = p.history[j]; return !h ? '—' : h.answer === null ? T('жооп жок') : h.correct === null ? h.answer : `${h.correct ? '✓' : '✗'} ${h.answer}`; })]);
   const text = '﻿' + [head, ...rows].map(r => r.map(cell).join(';')).join('\r\n');
-  download(`${fileName(s.title)} — жыйынтык.csv`, text, 'text/csv;charset=utf-8');
+  download(T(`${fileName(s.title)} — жыйынтык.csv`), text, 'text/csv;charset=utf-8');
 }
 
 // ---------------- баскычтар ----------------
@@ -444,7 +468,7 @@ $app.addEventListener('click', e => {
   switch (a) {
     case 'new': addMenu = false; draft = { id: uid(), title: '', questions: [blankQ()] }; renderEditor(); $app.querySelector('.title-input').focus(); break;
     case 'edit': addMenu = false; draft = clone(find()); renderEditor(); break;
-    case 'copy': { const c = clone(find()); c.id = uid(); c.title += ' (көчүрмө)'; quizzes.unshift(c); save(); renderList(); break; }
+    case 'copy': { const c = clone(find()); c.id = uid(); c.title += T(' (көчүрмө)'); quizzes.unshift(c); save(); renderList(); break; }
     case 'del': if (confirm(`«${find().title}» өчүрүлсүнбү?`)) { quizzes = quizzes.filter(q => q.id !== id); save(); renderList(); } break;
     case 'play': launch(find()); break;
     case 'import': $file.click(); break;
@@ -505,6 +529,7 @@ window.addEventListener('beforeunload', e => { if (view === 'edit' && dirty) e.p
 
 // бет кайра жүктөлсө оюнду улантуу
 try { session = JSON.parse(sessionStorage.getItem('peremena.host')); } catch {}
+addRuSample();
 if (session) connect(); else renderList();
 </script>
 </body>

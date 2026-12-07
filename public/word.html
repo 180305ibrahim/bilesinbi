@@ -9,6 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,700;0,900;1,700;1,900&family=Inter:wght@400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
 <link rel="stylesheet" href="/style.css">
+<script src="/i18n-ru.js"></script>
+<script src="/i18n.js"></script>
 <script src="/live.js"></script>
 </head>
 <body>
@@ -26,7 +28,7 @@ addEventListener('beforeunload', () => { unloading = true; setTimeout(() => { un
 function renderPin(err = '') {
   sig = '';
   $app.innerHTML = `<form class="joinform" id="pf">
-      <h1>Сөз <em>булуту</em></h1><p class="muted" style="margin-top:0">Мугалим экранда көрсөткөн PIN кодду жаз</p>
+      <h1 data-ru="Облако <em>слов</em>">Сөз <em>булуту</em></h1><p class="muted" style="margin-top:0">Мугалим экранда көрсөткөн PIN кодду жаз</p>
       <input id="pin" inputmode="numeric" maxlength="7" placeholder="PIN код" autocomplete="off" value="${esc(pin)}">
       <button class="primary big">Кирүү</button><div class="err">${esc(err)}</div></form>`;
   document.getElementById('pin').focus();
@@ -66,7 +68,7 @@ function render(err = '') {
           <input id="w" maxlength="30" placeholder="Сөзүңдү жаз" autocomplete="off" autocapitalize="off" enterkeyhint="send">
           <button class="primary big">Жөнөтүү →</button>
           <div class="err" id="werr">${esc(err)}</div>
-          <p class="muted small center">${s.maxPer === 1 ? 'Бир гана жооп жөнөтө аласың' : `Дагы <b>${left}</b> жооп жөнөтө аласың`} · 1–3 сөз</p>
+          <p class="muted small center"${s.maxPer === 1 ? '' : ` data-ru="Можно отправить ещё <b>${left}</b> · 1–3 слова"`}>${s.maxPer === 1 ? 'Бир гана жооп жөнөтө аласың' : `Дагы <b>${left}</b> жооп жөнөтө аласың`} · 1–3 сөз</p>
         </form>`
       : `<div class="big-msg small-msg">${!s.open ? '<div class="emoji">⏸</div><h2>Мугалим кабыл алууну токтотту</h2>' : '<div class="emoji">✅</div><h2>Рахмат! Жоопторуң кабыл алынды</h2>'}
           <p class="muted">Сөз булутун экрандан кара</p></div>`}

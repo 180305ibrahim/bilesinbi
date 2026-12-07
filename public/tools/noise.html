@@ -9,6 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,700;0,900;1,700;1,900&family=Inter:wght@400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
 <link rel="stylesheet" href="/style.css">
+<script src="/i18n-ru.js"></script>
+<script src="/i18n.js"></script>
 <script src="/tools/tools.js"></script>
 </head>
 <body class="tool-page noise-page">
@@ -66,7 +68,8 @@ const saveSet = () => { try { localStorage.setItem('bilesinbi.noise', JSON.strin
 async function start() {
   $('#err').textContent = '';
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    $('#err').innerHTML = 'Браузер микрофонду бул дарек аркылуу бербейт. Мугалимдин компьютеринде <b>http://localhost:' + (location.port || 80) + '/tools/noise.html</b> ачыңыз.';
+    const u = '<b>http://localhost:' + (location.port || 80) + '/tools/noise.html</b>';
+    $('#err').innerHTML = '<span data-ru="Браузер не даёт микрофон по этому адресу. На компьютере учителя откройте ' + u.replace(/"/g, '&quot;') + '.">Браузер микрофонду бул дарек аркылуу бербейт. Мугалимдин компьютеринде ' + u + ' ачыңыз.</span>';
     return;
   }
   try {

@@ -9,6 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,700;0,900;1,700;1,900&family=Inter:wght@400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
 <link rel="stylesheet" href="/style.css">
+<script src="/i18n-ru.js"></script>
+<script src="/i18n.js"></script>
 <script src="/live.js"></script>
 </head>
 <body>
@@ -33,7 +35,7 @@ addEventListener('beforeunload', () => { unloading = true; setTimeout(() => { un
 function renderPin(err = '') {
   sig = '';
   $app.innerHTML = `<form class="joinform" id="pf">
-      <h1>Чыгуу <em>билети</em></h1><p class="muted" style="margin-top:0">Мугалим экранда көрсөткөн PIN кодду жаз</p>
+      <h1 data-ru="Билет <em>на выход</em>">Чыгуу <em>билети</em></h1><p class="muted" style="margin-top:0">Мугалим экранда көрсөткөн PIN кодду жаз</p>
       <input id="pin" inputmode="numeric" maxlength="7" placeholder="PIN код" autocomplete="off" value="${esc(pin)}">
       <button class="primary big">Кирүү</button><div class="err">${esc(err)}</div></form>`;
   document.getElementById('pin').focus();

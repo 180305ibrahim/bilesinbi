@@ -9,6 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,700;0,900;1,700;1,900&family=Inter:wght@400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
 <link rel="stylesheet" href="/style.css">
+<script src="/i18n-ru.js"></script>
+<script src="/i18n.js"></script>
 <script src="/live.js"></script>
 <script src="/qr.js"></script>
 <script src="/tools/tools.js"></script>
@@ -55,7 +57,7 @@ const act = (action, extra = {}) => api('/api/ticket/host', { pin: session.pin, 
 
 // ---------------- даярдоо ----------------
 function renderSetup(prev) {
-  const p = prev || { title: '', rating: true, questions: TEMPLATES[0].q, anon: false };
+  const p = prev || { title: '', rating: true, questions: TEMPLATES[0].q.map(T), anon: false };
   const qs = [0, 1, 2].map(i => p.questions[i] || '');
   $app.innerHTML = `<form class="cloud-setup exit-setup" id="setup" novalidate>
       <div class="eyebrow">Чыгуу билети</div>
@@ -78,7 +80,7 @@ $app.addEventListener('click', e => {
   if (t) {
     const tpl = TEMPLATES[+t.dataset.tpl];
     $('#rating').checked = tpl.rating;
-    document.querySelectorAll('.qinp').forEach((inp, i) => { inp.value = tpl.q[i] || ''; });
+    document.querySelectorAll('.qinp').forEach((inp, i) => { inp.value = T(tpl.q[i] || ''); });
   }
 });
 $app.addEventListener('submit', async e => {
@@ -113,7 +115,7 @@ function joinAddr(s) {
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   return local && s.lan.length ? `${s.lan[0]}:${s.port}` : location.host;
 }
-const joinUrl = s => `${location.protocol}//${joinAddr(s)}/ticket?pin=${s.pin}`;
+const joinUrl = s => `${location.protocol}//${joinAddr(s)}/ticket?pin=${s.pin}${I18N.lang === 'ru' ? '&lang=ru' : ''}`;
 const pinFmt = p => p.slice(0, 3) + ' ' + p.slice(3);
 const who = a => state.anon ? `Окуучу ${a.id}` : a.name;
 
@@ -213,11 +215,11 @@ function drawBody() {
 
 function csv() {
   const s = state, cell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const head = ['№', ...(s.anon ? [] : ['Аты']), ...(s.rating ? ['Түшүнүү'] : []), ...s.questions, 'Убакыт'];
+  const head = ['№', ...(s.anon ? [] : [T('Аты')]), ...(s.rating ? [T('Түшүнүү')] : []), ...s.questions, T('Убакыт')];
   const rows = s.list.map(a => [a.id, ...(s.anon ? [] : [a.name]), ...(s.rating ? [`${a.rating + 1} — ${LEVELS[a.rating].t}`] : []),
     ...s.questions.map((_, i) => a.answers[i]), new Date(a.at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })]);
   const text = '﻿' + [head, ...rows].map(r => r.map(cell).join(';')).join('\r\n');
-  const name = (s.title || 'чыгуу билети').replace(/[\\/:*?"<>|]+/g, '').trim().slice(0, 60) || 'чыгуу билети';
+  const name = (s.title || T('чыгуу билети')).replace(/[\\/:*?"<>|]+/g, '').trim().slice(0, 60) || T('чыгуу билети');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
   a.download = `${name} — ${new Date().toLocaleDateString('ru-RU')}.csv`; a.click();

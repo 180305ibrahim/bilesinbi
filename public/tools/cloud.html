@@ -9,6 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,700;0,900;1,700;1,900&family=Inter:wght@400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
 <link rel="stylesheet" href="/style.css">
+<script src="/i18n-ru.js"></script>
+<script src="/i18n.js"></script>
 <script src="/live.js"></script>
 <script src="/qr.js"></script>
 <script src="/tools/tools.js"></script>
@@ -52,7 +54,7 @@ const act = (action, extra = {}) => api('/api/cloud/host', { pin: session.pin, h
 function renderSetup(prefill = '') {
   $app.innerHTML = `<form class="cloud-setup" id="setup" novalidate>
       <div class="eyebrow">Сөз булуту</div>
-      <h1>Окуучулар жазат — экранда <em>булут</em> пайда болот</h1>
+      <h1 data-ru="Ученики пишут — на экране появляется <em>облако</em>">Окуучулар жазат — экранда <em>булут</em> пайда болот</h1>
       <p class="muted">Суроо бериңиз. Окуучулар телефондон бир-эки сөз менен жооп беришет. Көп жазылган сөз чоңураак көрүнөт.</p>
       <label class="fld">Суроо<textarea id="q" rows="2" maxlength="160" placeholder="Мисалы: Бүгүнкү сабак бир сөз менен кандай болду?">${esc(prefill)}</textarea></label>
       <div class="ideas">${IDEAS.map(i => `<button type="button" class="idea">${esc(i)}</button>`).join('')}</div>
@@ -96,7 +98,7 @@ function joinAddr(s) {
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   return local && s.lan.length ? `${s.lan[0]}:${s.port}` : location.host;
 }
-const joinUrl = s => `${location.protocol}//${joinAddr(s)}/word?pin=${s.pin}`;
+const joinUrl = s => `${location.protocol}//${joinAddr(s)}/word?pin=${s.pin}${I18N.lang === 'ru' ? '&lang=ru' : ''}`;
 const pinFmt = p => p.slice(0, 3) + ' ' + p.slice(3);
 
 function render(prev) {
@@ -232,7 +234,7 @@ function exportPng() {
   x.textBaseline = 'alphabetic'; x.fillStyle = '#B8B9F2'; x.font = '500 14px Inter, sans-serif';
   x.fillText(`Билесиңби? · сөз булуту · ${state.people} окуучу, ${state.total} жооп · ${new Date().toLocaleDateString('ru-RU')}`, 30, H + top + 36);
   const a = document.createElement('a');
-  a.href = c.toDataURL('image/png'); a.download = 'сөз-булуту.png'; a.click();
+  a.href = c.toDataURL('image/png'); a.download = T('сөз-булуту.png'); a.click();
 }
 
 $app.addEventListener('click', e => {
